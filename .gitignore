@@ -1,0 +1,15 @@
+# Godot editor and import cache
+.godot/
+
+# Local development tools: engine, export templates, QA appdata, temporary voice environment
+_tools/
+
+# Build outputs (Windows executable is published as a GitHub Release asset)
+*.exe
+*.pck
+*.tmp
+*.log
+
+# OS clutter
+.DS_Store
+Thumbs.db

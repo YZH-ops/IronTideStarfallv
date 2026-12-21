@@ -1,0 +1,42 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="铁潮与星辉"
+config/description="公元 2107 年，人类远征军在精灵城市奥斯塔特废墟中的单战役六边形回合制策略游戏"
+run/main_scene="res://src/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://assets/icon.svg"
+boot_splash/bg_color=Color(0.031, 0.047, 0.063, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+Sound="*res://src/sound.gd"
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1480
+window/size/window_height_override=920
+window/size/resizable=true
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[debug]
+
+gdscript/warnings/treat_warnings_as_errors=false
+gdscript/warnings/inference_on_variant=0
+
+[gui]
+
+common/snap_controls_to_pixels=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.031, 0.047, 0.063, 1)
+textures/default_filters/use_nearest_mipmap_filter=false
