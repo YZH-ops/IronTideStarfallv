@@ -24,7 +24,7 @@
 
 ## 直接运行
 
-Windows 可执行文件请从 [GitHub Releases](https://github.com/YZH-ops/IronTideStarfallv/releases) 下载（`奥斯塔特2107.exe`，已内嵌资源包，无需安装 Godot；文件版本 0.5.1.0）。它约 101MB，超过 GitHub 普通文件 100MB 的限制，因此不放进 Git 历史，而是作为 Release 附件发布。
+Windows 可执行文件请从 [v0.5.1 Release](https://github.com/YZH-ops/IronTideStarfallv/releases/tag/v0.5.1) 下载，附件名为 `IronTideStarfall_v0.5.1_win64.exe`（已内嵌资源包，无需安装 Godot；文件版本 0.5.1.0）。它约 101MB，超过 GitHub 普通文件 100MB 的限制，因此不放进 Git 历史，而是作为 Release 附件发布。
 
 本仓库包含源码、音频与美术资源、测试和 `qa/` 验收截图。本地开发工具 `_tools/`（约 2GB 的 Godot 4.8 编辑器、导出模板、临时语音环境）、`.godot/` 编辑器缓存和导出的 exe 不纳入 Git，执行 `git pull` 后若需要构建，请安装 Godot 4.8。
 
