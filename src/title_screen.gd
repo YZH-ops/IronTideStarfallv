@@ -147,7 +147,7 @@ func _build_footer() -> void:
 	foot.offset_bottom = -18.0
 	foot.add_child(_shadow_label(Ui.label("小队侦察 · 干员声线 · 工兵采矿 · 王牌技能", 13, Color(0.95, 0.91, 0.78, 0.95))))
 	foot.add_child(Ui.spacer())
-	var right_tip := _shadow_label(Ui.label("v0.5.1  ·  Godot 4.8  ·  自动存档", 13, Color(0.9, 0.88, 0.76, 0.92)))
+	var right_tip := _shadow_label(Ui.label("v0.6.0  ·  Godot 4.8  ·  自动存档", 13, Color(0.9, 0.88, 0.76, 0.92)))
 	right_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	foot.add_child(right_tip)
 

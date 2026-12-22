@@ -10,8 +10,8 @@ func _ready() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#1f3b33"))
 	draw_rect(Rect2(0, 0, size.x, 64), Color("#142a25"))
-	draw_string(Ui.font("title_bold"), Vector2(26, 44), "手绘立绘检视", HORIZONTAL_ALIGNMENT_LEFT, 500, 28, Ui.C_GOLD_BRIGHT)
-	draw_string(Ui.font("body"), Vector2(size.x - 540, 40), "全兵种手绘立绘 + 战术辅助 AI「爱」", HORIZONTAL_ALIGNMENT_LEFT, 520, 14, Color("#c6d1bf"))
+	draw_string(Ui.font("title_bold"), Vector2(26, 44), "厚涂立绘检视", HORIZONTAL_ALIGNMENT_LEFT, 500, 28, Ui.C_GOLD_BRIGHT)
+	draw_string(Ui.font("body"), Vector2(size.x - 540, 40), "全兵种厚涂立绘 + 战术辅助 AI「爱」", HORIZONTAL_ALIGNMENT_LEFT, 520, 14, Color("#c6d1bf"))
 	var ids: Array[String] = ["scout", "engineer", "mgunner", "grenadier", "sniper", "tank", "hound", "medic", "ai"]
 	var cols := 5
 	var gap := 12.0
