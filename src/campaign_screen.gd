@@ -122,12 +122,12 @@ func _build_content() -> void:
 	var intel := Ui.vbox(6)
 	intel_panel.add_child(intel)
 	intel.add_child(Ui.label("战区速览", 15, Ui.C_GOLD_BRIGHT, "semibold"))
-	intel.add_child(_wrap_label("爱已经把奥斯塔特的轨道影像与已知战场资料整理到右侧简报里；更远处的资源点与防线需要派侦察兵探明。", 13, Ui.C_MUTED))
+	intel.add_child(_wrap_label("爱已经把奥斯塔特的轨道影像与已知战场资料整理到右侧简报里；轨道登陆点、银叶大道、中央运河断桥与月辉外庭的地标会随推进逐渐亮起，更远处的资源点与防线需要派侦察兵探明。", 13, Ui.C_MUTED))
 	var facts := Ui.hbox(8)
 	intel.add_child(facts)
 	facts.add_child(_fact("战场", "28 × 18 战区"))
 	facts.add_child(_fact("资源点", "8 合金残骸 · 4 能源井"))
-	facts.add_child(_fact("敌军", "星辉壁垒 · 月棱重炮台"))
+	facts.add_child(_fact("敌军", "星穹圣所 · 星穹巨像"))
 	# 右列：作战简报
 	var right := Ui.vbox(10)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL

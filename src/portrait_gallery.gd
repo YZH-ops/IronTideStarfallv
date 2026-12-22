@@ -12,8 +12,8 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, 64), Color("#142a25"))
 	draw_string(Ui.font("title_bold"), Vector2(26, 44), "厚涂立绘检视", HORIZONTAL_ALIGNMENT_LEFT, 500, 28, Ui.C_GOLD_BRIGHT)
 	draw_string(Ui.font("body"), Vector2(size.x - 540, 40), "全兵种厚涂立绘 + 战术辅助 AI「爱」", HORIZONTAL_ALIGNMENT_LEFT, 520, 14, Color("#c6d1bf"))
-	var ids: Array[String] = ["scout", "engineer", "mgunner", "grenadier", "sniper", "tank", "hound", "medic", "ai"]
-	var cols := 5
+	var ids: Array[String] = ["scout", "engineer", "mgunner", "grenadier", "sniper", "tank", "hound", "medic", "tactical_drone", "electronic_bird", "emp_trooper", "firebug", "teapot", "black_fox", "titan", "ai"]
+	var cols := 8
 	var gap := 12.0
 	var cell_w: float = (size.x - 56.0 - gap * float(cols - 1)) / float(cols)
 	var side: float = min(cell_w - 10.0, 260.0)
@@ -26,15 +26,15 @@ func _draw() -> void:
 		draw_rect(rect.grow(6), Color("#142b25"))
 		if str(ids[i]) == "ai":
 			PortraitArt.draw_ai(self, rect, 0.0)
-			draw_string(Ui.font("semibold"), Vector2(cell.x, cell.y + side + 32.0), "战术辅助 AI · 爱", HORIZONTAL_ALIGNMENT_LEFT, cell_w, 18, Ui.C_GOLD_BRIGHT)
-			draw_string(Ui.font("body"), Vector2(cell.x, cell.y + side + 55.0), "love / tactical link", HORIZONTAL_ALIGNMENT_LEFT, cell_w, 12, Color("#a9d9cf"))
+			draw_string(Ui.font("semibold"), Vector2(cell.x, cell.y + side + 30.0), "战术辅助 AI · 爱", HORIZONTAL_ALIGNMENT_LEFT, cell_w, 14, Ui.C_GOLD_BRIGHT)
+			draw_string(Ui.font("body"), Vector2(cell.x, cell.y + side + 50.0), "love / tactical link", HORIZONTAL_ALIGNMENT_LEFT, cell_w, 11, Color("#a9d9cf"))
 		else:
 			PortraitArt.draw_unit(self, rect, str(ids[i]), 0.0)
 			var gid := "medic_drone" if str(ids[i]) == "medic" else str(ids[i])
 			var d := GameData.get_unit_def(gid)
-			draw_string(Ui.font("semibold"), Vector2(cell.x, cell.y + side + 32.0), str(d.name), HORIZONTAL_ALIGNMENT_LEFT, cell_w, 18, Ui.C_GOLD_BRIGHT)
+			draw_string(Ui.font("semibold"), Vector2(cell.x, cell.y + side + 30.0), str(d.name), HORIZONTAL_ALIGNMENT_LEFT, cell_w, 14, Ui.C_GOLD_BRIGHT)
 			var call := str(d.get("callsign", ""))
 			var sub := "%s · %s" % [str(ids[i]), str(d.title)]
 			if call != "":
 				sub = "%s · %s · %s" % [call, str(d.title), str(ids[i])]
-			draw_string(Ui.font("body"), Vector2(cell.x, cell.y + side + 55.0), sub, HORIZONTAL_ALIGNMENT_LEFT, cell_w, 12, Color("#a9d9cf"))
+			draw_string(Ui.font("body"), Vector2(cell.x, cell.y + side + 50.0), sub, HORIZONTAL_ALIGNMENT_LEFT, cell_w, 11, Color("#a9d9cf"))

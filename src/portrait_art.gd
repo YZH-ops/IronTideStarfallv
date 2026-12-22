@@ -1192,10 +1192,111 @@ static func draw_unit(canvas: CanvasItem, rect: Rect2, art_id: String, time: flo
 		"medic":
 			_p_medic(canvas, time)
 		_:
-			_bg(canvas, Color("#1b393a"), Color("#b08055"), Color("#1b2f2a"), Vector2(140, 60), Color("#ffe1a0"), Color("#ffcf88"), 801)
-			WarArt.draw_unit(canvas, Vector2(100, 112), {"art": art_id, "faction": GameData.HUMAN, "hp": 100, "max_hp": 100, "ap": 2, "name": "", "guard": false, "is_boss": false}, GameData.HUMAN, false, false, time, 1.35, false)
+			_p_fallback_unit(canvas, art_id, time)
 	_frame(canvas, Color("#f4d595"))
 	_reset(canvas)
+
+static func _p_fallback_unit(canvas: CanvasItem, art_id: String, time: float) -> void:
+	# v0.7 的新增单位使用战场模型的大幅缩放入画，并重新铺设战区背景与舞台光，
+	# 保证新兵种在编队栏、选中卡与图鉴里仍与旧肖像保持同一套厚涂视觉语言。
+	var def := GameData.get_unit_def(art_id)
+	var faction := int(def.get("faction", GameData.HUMAN))
+	var enemy_side := faction != GameData.HUMAN
+	var is_boss := bool(def.get("is_boss", false))
+	var top := Color("#17363a") if not enemy_side else Color("#292344")
+	var mid := Color("#b78355") if not enemy_side else Color("#b77e88")
+	var bottom := Color("#192c27") if not enemy_side else Color("#182623")
+	var light := Color("#ffe2a7") if not enemy_side else Color("#e8ddff")
+	var accent := Color("#ffd28c") if not enemy_side else Color("#e9bcff")
+	match art_id:
+		"tactical_drone":
+			top = Color("#12333f")
+			mid = Color("#cf8b50")
+			accent = Color("#9be9dc")
+		"electronic_bird":
+			top = Color("#0e3740")
+			mid = Color("#6fae9a")
+			accent = Color("#8ff0df")
+		"emp_trooper":
+			top = Color("#14313d")
+			mid = Color("#7daac0")
+			accent = Color("#9edcf2")
+		"firebug":
+			top = Color("#322619")
+			mid = Color("#d27d42")
+			accent = Color("#ffb56e")
+		"teapot":
+			top = Color("#2f2d22")
+			mid = Color("#b28d5e")
+			accent = Color("#ecc27a")
+		"black_fox":
+			top = Color("#0e1e24")
+			mid = Color("#b18c5c")
+			accent = Color("#f1bc72")
+		"titan":
+			top = Color("#11262f")
+			mid = Color("#d69a57")
+			accent = Color("#ffe0a0")
+		"necromancer", "skeleton":
+			top = Color("#201d33")
+			mid = Color("#6d7d62")
+			accent = Color("#a8d59d")
+		"chaos_mage":
+			top = Color("#311b27")
+			mid = Color("#bf6f4f")
+			accent = Color("#ffb173")
+		"astral_marksman", "thunder_mage":
+			top = Color("#15344a")
+			mid = Color("#72a5b5")
+			accent = Color("#b7e5f1")
+		"astral_colossus":
+			top = Color("#1a2345")
+			mid = Color("#c38c66")
+			accent = Color("#d8b4fa")
+	_bg(canvas, top, mid, bottom, Vector2(146, 58), light, accent, 700 + (art_id.hash() % 97), true)
+	# 舞台光与城市废墟纵深
+	Art.ellipse(canvas, Vector2(100, 104), 80.0, 80.0, Color(accent, 0.07), 0.0)
+	Art.ellipse(canvas, Vector2(100, 170), 60.0, 13.0, Color(0.015, 0.02, 0.018, 0.5), 0.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5107 + art_id.hash()
+	for i in 8:
+		var pr := Vector2(rng.randf_range(18, 182), rng.randf_range(22, 160))
+		Art.circle(canvas, pr, rng.randf_range(0.8, 1.8), Color(light, rng.randf_range(0.09, 0.24)))
+	for i in 3:
+		var t := fposmod(time * 0.10 + float(i) * 0.31, 1.0)
+		Art.circle(canvas, Vector2(35.0 + i * 45.0 + sin(t * 5.0 + i) * 9.0, 150.0 - t * 90.0), 1.5, Color(accent, 0.22 * (1.0 - t)))
+	# 武器平台投影、单位轮廓与轮廓光
+	Art.ellipse(canvas, Vector2(100, 163), 60.0, 12.0, Color(0.02, 0.03, 0.025, 0.34), 0.0)
+	var use_scale := 1.42
+	var draw_center := Vector2(100, 113)
+	if art_id in ["emp_trooper", "firebug", "black_fox"]:
+		# 步兵采用胸像式近景，裁去腿部，保留头盔与武器。
+		draw_center = Vector2(100, 154)
+		use_scale = 2.34
+	elif art_id in ["tactical_drone", "electronic_bird"]:
+		draw_center = Vector2(100, 120)
+		use_scale = 1.64
+	elif art_id == "teapot":
+		draw_center = Vector2(100, 130)
+		use_scale = 1.48
+	elif art_id == "titan":
+		draw_center = Vector2(100, 132)
+		use_scale = 1.38
+	elif is_boss:
+		draw_center = Vector2(100, 132)
+		use_scale = 1.24
+	var stub := {
+		"art": art_id, "faction": faction, "hp": 100, "max_hp": 100, "ap": 2, "name": "",
+		"guard": false, "is_boss": is_boss, "role": str(def.get("role", "")),
+		"rank": int(def.get("start_rank", 0)), "attacks_left": 2, "moved": false,
+		"channeling": false, "barrage_target": Vector2i.ZERO
+	}
+	WarArt.draw_unit(canvas, draw_center, stub, GameData.HUMAN, false, false, time, use_scale, false)
+	_frame_light(canvas, light if not is_boss else Color("#ffd99a"), -1.0)
+	# 前层暗角与细碎烟尘，让模型与背景融合
+	Art.ellipse(canvas, Vector2(100, 195), 95.0, 28.0, Color(0.02, 0.035, 0.03, 0.24), 0.0)
+	for i in 4:
+		Art.circle(canvas, Vector2(rng.randf_range(40, 164), rng.randf_range(150, 184)), rng.randf_range(1.0, 2.2), Color(0.72, 0.77, 0.66, 0.90 * rng.randf_range(0.12, 0.26)))
 
 static func draw_structure(canvas: CanvasItem, rect: Rect2, st: Dictionary, player_faction: int, time: float = 0.0) -> void:
 	_set_local(canvas, rect)

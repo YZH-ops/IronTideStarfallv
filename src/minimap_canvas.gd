@@ -33,6 +33,7 @@ func _draw() -> void:
 				"trench": col = Color("#3a2d20")
 				"water": col = Color("#20363b")
 				"shallow": col = Color("#46564d")
+				"float_bridge": col = Color("#9a8760")
 				"mountain": col = Color("#4f5350")
 			if not bool(state.visible[r][c]):
 				col = col.darkened(0.48)
@@ -41,6 +42,14 @@ func _draw() -> void:
 				col.a = 0.92
 			var pts := Art.ellipse_poly(mc, mini_rx, mini_ry, 0.0, 6)
 			Art.poly(self, pts, col)
+	# 已探索地标
+	for lm in state.map_def.get("landmarks", []):
+		var lpos: Vector2i = lm.pos
+		if not (state.explored[lpos.y][lpos.x] or state.is_visible(lpos)):
+			continue
+		var lwc: Vector2 = world.hex_center(lpos)
+		var lmc := map_rect.position + Vector2(lwc.x * scale_x, lwc.y * scale_y)
+		Art.polyline(self, Art.diamond(lmc, 2.8, 3.6), Color("#d8c59d", 0.55), 0.9, true)
 	# 资源点
 	for nd in state.nodes:
 		var discovered: bool = bool(nd.objective) or (state.explored[nd.pos.y][nd.pos.x] or state.is_visible(nd.pos))
@@ -91,6 +100,8 @@ func _draw() -> void:
 	for u in state.units.values():
 		var f2 := int(u.faction)
 		if f2 != state.player_faction and not state.is_visible(u.pos):
+			continue
+		if f2 != state.player_faction and state.unit_hidden_from_faction(u, state.player_faction):
 			continue
 		var wc6: Vector2 = world.hex_center(u.pos)
 		var mc6 := map_rect.position + Vector2(wc6.x * scale_x, wc6.y * scale_y)

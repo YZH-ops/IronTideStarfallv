@@ -160,6 +160,13 @@ func create(state_ref: BattleState) -> void:
 		dynamic_layer.queue_redraw()
 	set_process(true)
 
+func refresh_terrain() -> void:
+	# 工兵架设浮桥等地形变化后，重新烘焙地形缓存。
+	if terrain_layer != null:
+		terrain_layer.queue_redraw()
+	if terrain_viewport != null:
+		terrain_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 func refresh_static_overlay(force: bool = false) -> void:
 	if state == null or static_overlay_viewport == null:
 		return
@@ -415,6 +422,10 @@ class TerrainLayer extends Node2D:
 				tile_rng.seed = r * 977 + c * 131 + state.mission_index * 11 + 5
 				var terr := state.terrain_at(Vector2i(c, r))
 				WarArt.draw_terrain_tile(self, center, terr, biome, tile_rng, c, r)
+		if biome == "ruins":
+			for lm in state.map_def.get("landmarks", []):
+				var lpos: Vector2i = lm.pos
+				WarArt.draw_landmark_label(self, world.hex_center(lpos), str(lm.get("name", "")), str(lm.get("kind", "")))
 		# 把地形笔触溢出到地图外的部分裁掉，保持地图边界干净。
 		var mask_col := Color("#1d312b")
 		draw_rect(Rect2(-2000.0, -2000.0, ws.x + 4000.0, 2000.0 + 12.0), mask_col)
@@ -661,7 +672,7 @@ class DynamicLayer extends Node2D:
 			var hov := hover_kind == kind and hover_id == eid
 			if kind == "unit":
 				var u: Dictionary = state.units[eid]
-				WarArt.draw_unit(self, item.center, u, state.player_faction, selected_unit == eid, hov, time, 1.2, true)
+				WarArt.draw_unit(self, item.center, u, state.player_faction, selected_unit == eid, hov, time, 1.2, true, state.unit_is_stealthed(u))
 			else:
 				var st: Dictionary = state.structures[eid]
 				WarArt.draw_structure(self, item.center, st, state.player_faction, selected_structure == eid, hov, time, 1.08, true)

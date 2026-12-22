@@ -68,6 +68,7 @@ var commander_bar: PanelContainer
 var cp_label: Label
 var radar_btn: Button
 var artillery_btn: Button
+var final_btn: Button
 var commander_hint: Label
 
 func _key() -> String:
@@ -144,6 +145,12 @@ func _build_commander_bar() -> void:
 	artillery_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	artillery_btn.pressed.connect(_on_commander_pressed.bind("artillery"))
 	row.add_child(artillery_btn)
+	final_btn = Ui.button("最终方案", "action", 13, Vector2(146, 36))
+	final_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	final_btn.focus_mode = Control.FOCUS_NONE
+	final_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	final_btn.pressed.connect(_on_commander_pressed.bind("final"))
+	row.add_child(final_btn)
 	commander_hint = Ui.label("", 11, Ui.C_DIM)
 	commander_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	commander_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -503,7 +510,10 @@ func _on_map_click(screen_pos: Vector2) -> void:
 		if selected_unit_id != 0 and state.units.has(selected_unit_id):
 			var u: Dictionary = state.units[selected_unit_id]
 			var sk := state.get_skill(u, 0)
-			if int(u.ap) >= 1 and state.is_valid_skill_target_at(u, sk, hex, true):
+			var udef := state.get_unit_def(u)
+			if bool(udef.get("cannot_attack", false)):
+				_show_toast("该单位无法攻击；请使用侦察或隐匿技能，或移动到安全位置。")
+			elif not sk.is_empty() and str(sk.target) != "self" and state.skill_is_attack(sk) and int(u.ap) >= int(sk.ap) and state.is_valid_skill_target_at(u, sk, hex, true):
 				_execute_player_skill(selected_unit_id, 0, hex)
 			else:
 				_show_toast("目标不在普通攻击范围内，请先移动或使用技能。")
@@ -683,6 +693,18 @@ func _on_produce_pressed(def_id: String) -> void:
 		Sound.play("click", -10.0, 1.05)
 		_refresh_hud.call_deferred()
 
+func _on_research_pressed(tech_id: String) -> void:
+	if _busy or state.phase != BattleState.PHASE_PLAYER or selected_structure_id == 0:
+		return
+	var reason := state.tech_disabled_reason(selected_structure_id, tech_id)
+	if reason != "":
+		_show_toast(reason)
+		return
+	if state.enqueue_research(selected_structure_id, tech_id):
+		state.consume_events()
+		Sound.play("click", -10.0, 0.95)
+		_refresh_hud.call_deferred()
+
 func _on_cancel_queue_pressed(structure_id: int, index: int) -> void:
 	if _busy or state.phase != BattleState.PHASE_PLAYER:
 		return
@@ -792,7 +814,7 @@ func _on_commander_pressed(kind: String) -> void:
 	if _busy or state.phase != BattleState.PHASE_PLAYER:
 		return
 	var reason := state.commander_disabled_reason(kind)
-	var cname := "雷达扫描" if kind == "radar" else "炮火支援"
+	var cname := "雷达扫描" if kind == "radar" else ("炮火支援" if kind == "artillery" else "最终方案")
 	if reason != "":
 		_show_toast("%s 暂不可用：%s" % [cname, reason])
 		return
@@ -807,8 +829,10 @@ func _on_commander_pressed(kind: String) -> void:
 	_refresh_hud.call_deferred()
 	if kind == "radar":
 		_show_toast("雷达扫描：点击地图上任意位置部署。右键取消。")
-	else:
+	elif kind == "artillery":
 		_show_toast("炮火支援：点击高亮区域呼叫轨道炮击。右键取消。")
+	else:
+		_show_toast("最终方案：点击轨道科技中心 6 格内的可见空地，投放泰坦。右键取消。")
 
 func _try_commander_target(hex: Vector2i) -> void:
 	if _busy or state.phase != BattleState.PHASE_PLAYER or commander_mode == "":
@@ -839,6 +863,20 @@ func _try_commander_target(hex: Vector2i) -> void:
 		commander_mode = ""
 		var evs2 := state.consume_events()
 		await _play_events(evs2)
+		_finish_action()
+		return
+	if commander_mode == "final":
+		if not state.get_final_solution_targets().has(hex):
+			_show_toast("请选择轨道科技中心 6 格内的可见空地。")
+			return
+		_busy = true
+		if not state.use_final_solution(hex):
+			_busy = false
+			_show_toast("最终方案暂不可用：%s" % state.commander_disabled_reason("final"))
+			return
+		commander_mode = ""
+		var evs3 := state.consume_events()
+		await _play_events(evs3)
 		_finish_action()
 		return
 
@@ -966,6 +1004,18 @@ func _style_color(style: String) -> Color:
 			return Color("#98aa86")
 		"pierce":
 			return Color("#9fb3a8")
+		"fire":
+			return Color("#df8848")
+		"lightning":
+			return Color("#9ec7e6")
+		"emp":
+			return Color("#79c7e8")
+		"necro":
+			return Color("#96b17d")
+		"build":
+			return Color("#c7b484")
+		"demolish":
+			return Color("#e0a06a")
 		"turret":
 			return Color("#d2b27e")
 		"shot":
@@ -1119,7 +1169,8 @@ func _play_events(evs: Array) -> void:
 				await get_tree().create_timer(0.12).timeout
 			"commander":
 				var cmd_pos := _hex_center_of(ev.pos)
-				if str(ev.get("kind", "")) == "radar":
+				var cmd_kind := str(ev.get("kind", ""))
+				if cmd_kind == "radar":
 					var radar_r := 56.0 * float(BattleState.RADAR_RADIUS) * world.zoom
 					world.add_ring(cmd_pos, Ui.C_TEAL, max(120.0, radar_r), 0.95)
 					world.add_ring(cmd_pos, Ui.C_TEAL, max(64.0, radar_r * 0.5), 0.75)
@@ -1127,6 +1178,19 @@ func _play_events(evs: Array) -> void:
 					world.add_floating_text(cmd_pos + Vector2(0, -44), "雷达扫描", Ui.C_TEAL.lightened(0.3), 20, 1.15, 28.0)
 					Sound.play("turn", -11.0, 1.25)
 					Sound.play_voice("radar_complete", -6.0)
+				elif cmd_kind == "final":
+					world.add_ring(cmd_pos, Color("#9fd8e8"), 150.0, 1.0)
+					world.add_ring(cmd_pos, Color("#e1c58e"), 100.0, 0.9)
+					world.add_burst(cmd_pos, Color("#e5cc9a"), 160.0, 0.85)
+					for i in 6:
+						var foff := Vector2(randf_range(-72.0, 72.0), randf_range(-52.0, 52.0))
+						world.add_burst(cmd_pos + foff, Color("#c9b184"), randf_range(26.0, 62.0), randf_range(0.4, 0.7))
+					world.add_lightning(cmd_pos + Vector2(80, -250), cmd_pos, Color("#f0d9a9"), 0.4)
+					world.add_lightning(cmd_pos + Vector2(-120, -190), cmd_pos, Color("#a7d6e6"), 0.45)
+					world.add_floating_text(cmd_pos + Vector2(0, -48), "泰坦投放", Color("#f0dbad"), 23, 1.4, 34.0)
+					Sound.play("turn", -8.0, 1.1)
+					Sound.play("hit", -8.0, 0.55)
+					Sound.play_voice("fire_mission", -5.0)
 				else:
 					world.add_ring(cmd_pos, Color("#c8aa7c"), 132.0, 0.9)
 					world.add_burst(cmd_pos, Color("#c7a074"), 150.0, 0.7)
@@ -1140,6 +1204,31 @@ func _play_events(evs: Array) -> void:
 					Sound.play("hit", -10.0, 0.75)
 					Sound.play_voice("fire_mission", -5.0)
 				await get_tree().create_timer(0.18).timeout
+			"bridge_built":
+				var br_pos: Vector2i = ev.pos
+				world.refresh_terrain()
+				world.add_ring(_hex_center_of(br_pos), Color("#c8b484"), 46.0, 0.85)
+				world.add_floating_text(_hex_center_of(br_pos) + Vector2(0, -34), "浮桥架设", Color("#e2d0a2"), 18, 1.05, 28.0)
+				Sound.play("build", -11.0, 1.1)
+				await get_tree().create_timer(0.18).timeout
+			"tech_done":
+				var tech_pos := Vector2i.ZERO
+				var tech_st := state.structures.get(int(ev.get("structure_id", 0)), {})
+				if not tech_st.is_empty():
+					tech_pos = tech_st.pos
+				world.add_ring(_hex_center_of(tech_pos), Ui.C_TEAL, 58.0, 0.95)
+				world.add_burst(_hex_center_of(tech_pos), Ui.C_TEAL, 34.0, 0.55)
+				world.add_floating_text(_hex_center_of(tech_pos) + Vector2(0, -44), "研究完成", Ui.C_GOLD_BRIGHT, 19, 1.2, 30.0)
+				Sound.play("turn", -10.0, 1.14)
+				await get_tree().create_timer(0.2).timeout
+			"narrative":
+				var npos: Vector2i = ev.pos
+				world.add_ring(_hex_center_of(npos), Ui.C_GOLD_BRIGHT, 62.0, 0.9)
+				world.add_burst(_hex_center_of(npos), Ui.C_GOLD_BRIGHT, 28.0, 0.5)
+				world.add_floating_text(_hex_center_of(npos) + Vector2(0, -48), str(ev.get("name", "")), Ui.C_GOLD_BRIGHT, 20, 1.35, 32.0)
+				_show_toast("发现地标 · %s" % str(ev.get("name", "")))
+				Sound.play("turn", -13.0, 1.1)
+				await get_tree().create_timer(0.2).timeout
 			"outcome":
 				pass
 			_:
@@ -1168,6 +1257,61 @@ func _play_skill_visual(ev: Dictionary) -> void:
 		world.add_ring(caster_c, Color("#92a9a1"), 38.0, 0.95)
 		world.add_burst(caster_c, Color("#92a9a1"), 24.0, 0.56)
 		Sound.play("magic", -17.0, 1.1)
+		return
+	if effect == "build_bridge":
+		world.add_beam(caster_c, target_c, Color("#cdbb8d"), 3.0, 0.42)
+		world.add_ring(target_c, Color("#c4b27f"), 42.0, 0.85)
+		world.add_burst(target_c, Color("#e2d09f"), 26.0, 0.6)
+		world.add_floating_text(target_c + Vector2(0, -34), "浮桥架设", Color("#e1d0a2"), 18, 0.95, 26.0)
+		Sound.play("build", -11.0, 1.1)
+		return
+	if effect == "demolish_structure":
+		world.add_beam(caster_c, target_c, Color("#e0a06a"), 4.0, 0.35)
+		world.add_ring(target_c, Color("#df945e"), 86.0, 0.9)
+		world.add_burst(target_c, Color("#e4a46c"), 76.0, 0.75)
+		world.add_ring(target_c, Color("#15100c"), 48.0, 0.6)
+		Sound.play("hit", -8.0, 0.62)
+		return
+	if effect == "delayed_barrage":
+		world.add_beam(caster_c, target_c, Color("#c9b38a"), 2.4, 0.36)
+		world.add_ring(target_c, Color("#d7bd8f"), 46.0, 0.9)
+		world.add_ring(target_c, Color("#c0a479"), 62.0, 0.75)
+		world.add_floating_text(target_c + Vector2(0, -36), "校射中", Color("#dfccaa"), 18, 1.0, 24.0)
+		Sound.play("click", -14.0, 0.8)
+		return
+	if effect == "delayed_barrage_hit":
+		var hit_r := max(72.0, 38.0 * float(max(1, radius)))
+		world.add_lightning(target_c + Vector2(70, -230), target_c, Color("#dcc29a"), 0.38)
+		world.add_ring(target_c, Color("#d8bd92"), hit_r, 0.9)
+		world.add_burst(target_c, Color("#d9a675"), hit_r * 0.75, 0.78)
+		world.add_ring(target_c, Color("#8a684b"), hit_r * 0.55, 0.7)
+		Sound.play("shot", -9.0, 0.62)
+		Sound.play("hit", -8.0, 0.7)
+		return
+	if effect == "emp":
+		var emp_r := max(96.0, 54.0 * float(max(1, radius)) * world.zoom)
+		world.add_ring(target_c, Color("#83cdea"), emp_r, 0.95)
+		world.add_ring(target_c, Color("#bde9fb"), emp_r * 0.62, 0.8)
+		world.add_burst(target_c, Color("#7cc4e6"), emp_r * 0.7, 0.6)
+		for i in 5:
+			var ang := randf_range(0.0, TAU)
+			var arc_to := target_c + Vector2(cos(ang), sin(ang)) * randf_range(28.0, emp_r * 0.8)
+			world.add_lightning(target_c, arc_to, Color("#a9dcf1"), randf_range(0.28, 0.46))
+		world.add_floating_text(target_c + Vector2(0, -52), "EMP 磁暴脉冲", Color("#bfe7f6"), 20, 1.15, 30.0)
+		Sound.play("magic", -8.0, 0.65)
+		return
+	if effect == "vanish":
+		world.add_ring(caster_c, Color("#9de4e8"), 46.0, 0.85)
+		world.add_ring(caster_c, Color("#3d7f88"), 28.0, 0.7)
+		world.add_floating_text(caster_c + Vector2(0, -36), "静默巡航", Color("#c2eff1"), 18, 0.95, 24.0)
+		Sound.play("magic", -15.0, 1.35)
+		return
+	if effect == "summon":
+		world.add_ring(caster_c, Color("#a7b58c"), 54.0, 0.85)
+		world.add_burst(caster_c, Color("#7f9174"), 44.0, 0.65)
+		world.add_ring(caster_c, Color("#5a6c58"), 36.0, 0.7)
+		world.add_floating_text(caster_c + Vector2(0, -36), "亡者归来", Color("#c6d2b2"), 18, 1.0, 26.0)
+		Sound.play("magic", -12.0, 0.72)
 		return
 	match style:
 		"slash":
@@ -1204,6 +1348,25 @@ func _play_skill_visual(ev: Dictionary) -> void:
 			world.add_ring(target_c, Color("#bdb4bf"), 78.0, 0.95)
 			world.add_lightning(caster_c, target_c, col, 0.54)
 			Sound.play("magic", -10.0, 0.82)
+		"fire":
+			world.add_beam(caster_c, target_c, col, 3.6, 0.42)
+			world.add_burst(target_c, col, 32.0 if radius == 0 else 82.0, 0.72)
+			world.add_ring(target_c, Color("#e9a35f"), 30.0 if radius == 0 else 74.0, 0.82)
+			Sound.play("magic", -11.0, 0.9)
+		"lightning":
+			world.add_lightning(caster_c, target_c, col, 0.46)
+			world.add_burst(target_c, col, 28.0 if radius == 0 else 76.0, 0.62)
+			world.add_ring(target_c, Color("#d5eaf5"), 28.0 if radius == 0 else 70.0, 0.8)
+			Sound.play("magic", -11.0, 1.08)
+		"emp":
+			world.add_burst(target_c, col, 42.0, 0.65)
+			world.add_ring(target_c, Color("#bfe7f6"), 46.0, 0.8)
+			Sound.play("magic", -12.0, 0.72)
+		"necro":
+			world.add_beam(caster_c, target_c, col, 3.4, 0.44)
+			world.add_burst(target_c, col, 30.0 if radius == 0 else 78.0, 0.7)
+			world.add_ring(target_c, Color("#c0cba9"), 28.0 if radius == 0 else 72.0, 0.8)
+			Sound.play("magic", -12.0, 0.8)
 		"nature_shot":
 			world.add_beam(caster_c, target_c, col, 3.0, 0.4)
 			world.add_ring(target_c, col, 26.0, 0.68)
@@ -1329,16 +1492,26 @@ func _build_invalid_reason(def_id: String, pos: Vector2i) -> String:
 		return "此处已有单位或建筑"
 	if not state._in_build_zone(pos):
 		return "必须位于己方已完工建筑 3 格范围内"
+	if state.would_block_infantry_route(pos):
+		return "会切断步兵通路，不能在此建造"
 	return "此处无法建造"
 
 func _short_build_info(def: Dictionary) -> String:
+	match str(def.get("id", "")):
+		"workshop_h": return "步兵/特种兵"
+		"heavy_h": return "重装/曲射"
+		"tech_h": return "科技研究"
+		"turret_h": return "自动炮击"
+		"repair_h": return "区域维修"
+		"altar_e": return "精灵兵营"
+		"grove_e": return "古树兵营"
+		"sanctum_e": return "精英/BOSS"
+		"tower_e": return "自动攻击"
+		"fountain_e": return "范围治疗"
+		"bastion_e": return "护盾壁垒"
+		"prism_e": return "远程炮台"
 	if not def.produces.is_empty():
-		var names: Array = []
-		for uid in def.produces:
-			var ud := GameData.get_unit_def(str(uid))
-			if not ud.is_empty():
-				names.append(str(ud.name))
-		return "生产 " + "/".join(names)
+		return "生产单位"
 	return "建筑"
 
 func _structure_spawn_note(st: Dictionary) -> String:
@@ -1355,7 +1528,12 @@ func _unit_tooltip(u: Dictionary, default_basic_preview: bool) -> String:
 	if crew_txt != "":
 		bb += "[color=#8f9385]档案：%s[/color]\n" % crew_txt
 	if bool(u.is_boss):
-		bb += "[color=#c4ae85]敌方统帅 · 高威胁目标[/color]\n"
+		if int(u.id) == int(state.boss_id):
+			bb += "[color=#c4ae85]敌方统帅 · 高威胁目标[/color]\n"
+		elif int(u.faction) == player_faction:
+			bb += "[color=#c4ae85]终极单位 · 高威胁目标[/color]\n"
+		else:
+			bb += "[color=#c4ae85]Boss 单位 · 高威胁目标[/color]\n"
 	bb += "生命 [color=#a3b08b]%d[/color] / %d   [color=#a3a395]行动点 %d / 2[/color]\n" % [int(u.hp), int(u.max_hp), int(u.ap)]
 	bb += "[color=#c0bdaf]攻击 %d · 护甲 %d · 移动 %d · 射程 %s · 视野 %d[/color]\n" % [int(u.atk), int(u.armor), int(u.move), _unit_range_str(int(u.range_min), int(u.range_max)), int(u.vision)]
 	var rank := state.unit_rank(u)
@@ -1397,6 +1575,9 @@ func _structure_tooltip(st: Dictionary) -> String:
 	var fcol := Ui.C_TEAL if int(st.faction) == player_faction else Ui.C_RED
 	var bb := "[color=#%s][b]%s[/b][/color]  [color=#8f9385]%s · %s[/color]\n" % [fcol.to_html(false), str(st.name), _side_cn(int(st.faction)), GameData.faction_name(int(st.faction))]
 	bb += "生命 [color=#a3b08b]%d[/color] / %d   [color=#a3a395]护甲 %d[/color]\n" % [int(st.hp), int(st.max_hp), int(st.armor)]
+	var st_tags := state.structure_status_tags(st)
+	if not st_tags.is_empty():
+		bb += "[color=#c4ae85]状态：%s[/color]\n" % "；".join(st_tags)
 	bb += "[color=#9b9e91]%s[/color]" % str(def.desc)
 	if bool(def.get("is_collector", false)):
 		var nd := state.get_node_at(st.pos)
@@ -1411,8 +1592,12 @@ func _structure_tooltip(st: Dictionary) -> String:
 	elif not st.queue.is_empty():
 		var qnames: Array = []
 		for item in st.queue:
-			var ud := GameData.get_unit_def(str(item.def_id))
-			qnames.append("%s(%d回合)" % [str(ud.name), int(item.turns_left)])
+			if str(item.get("kind", "unit")) == "tech":
+				var td := GameData.get_tech_def(str(item.def_id))
+				qnames.append("研究 %s(%d回合)" % [str(td.get("name", "科技")), int(item.turns_left)])
+			else:
+				var ud := GameData.get_unit_def(str(item.def_id))
+				qnames.append("%s(%d回合)" % [str(ud.name), int(item.turns_left)])
 		bb += "\n[color=#c4ae85]生产队列：%s[/color]" % "、".join(qnames)
 	bb += _structure_spawn_note(st)
 	return bb
@@ -1470,6 +1655,15 @@ func _tooltip_bbcode(pos: Vector2i) -> String:
 		return "[color=#a3a395][b]未探索区域[/b][/color]\n[color=#777d71]派部队靠近以获取情报。[/color]"
 	if commander_mode == "radar":
 		return "[color=#d5c4a2][b]雷达扫描[/b][/color]\n[color=#9db4a8]左键点击此处部署[/color]，揭示该格周围半径 %d 格内的视野，持续 %d 个我方回合。\n[color=#868b7d]右键或 Esc 取消。[/color]" % [BattleState.RADAR_RADIUS, BattleState.RADAR_LAST_TURNS]
+	if commander_mode == "final":
+		var fvalid := state.get_final_solution_targets().has(pos)
+		var fbb := "[color=#d5c4a2][b]最终方案 · 泰坦投放[/b][/color]\n"
+		if fvalid:
+			fbb += "[color=#9db4a8]左键点击此处投放泰坦。[/color]\n"
+		else:
+			fbb += "[color=#c57c6d]只能选择轨道科技中心 6 格内、当前可见且未被占据的空地。[/color]\n"
+		fbb += "[color=#868b7d]右键或 Esc 取消。[/color]"
+		return fbb
 	if commander_mode == "artillery":
 		var victims := state.artillery_victims(pos)
 		var abb := "[color=#d5c4a2][b]炮火支援[/b][/color]\n"
@@ -1484,6 +1678,10 @@ func _tooltip_bbcode(pos: Vector2i) -> String:
 	var ent_visible := false
 	if not ent.is_empty():
 		ent_visible = int(ent.faction) == player_faction or vis
+		if ent_visible and str(ent.kind) == "unit" and int(ent.faction) != player_faction:
+			var eunit := state.get_entity("unit", int(ent.id))
+			if not eunit.is_empty() and state.unit_hidden_from_faction(eunit, player_faction):
+				ent_visible = false
 	# 建造模式
 	if build_def_id != "":
 		var def := GameData.get_structure_def(build_def_id)
@@ -1510,6 +1708,9 @@ func _tooltip_bbcode(pos: Vector2i) -> String:
 		else:
 			return _structure_tooltip(state.structures[int(ent.id)])
 	var bb2 := _terrain_bb(pos)
+	var lm := state.landmark_at(pos)
+	if not lm.is_empty():
+		bb2 = "[color=#d5c4a2][b]地标 · %s[/b][/color]\n[color=#9db4a8]%s[/color]\n\n%s" % [str(lm.get("name", "")), str(lm.get("desc", "")), bb2]
 	if not vis:
 		bb2 += "\n[color=#777d71]（已探索，当前不在视野内）[/color]"
 	return bb2
@@ -1539,6 +1740,10 @@ func _rebuild_highlights() -> void:
 	if commander_mode == "radar":
 		_target_color = "gold"
 		return
+	if commander_mode == "final":
+		_highlight_targets = state.get_final_solution_targets()
+		_target_color = "gold"
+		return
 	if commander_mode == "artillery":
 		_highlight_targets = state.get_artillery_centers()
 		_target_color = "gold"
@@ -1562,9 +1767,9 @@ func _rebuild_highlights() -> void:
 		var u2: Dictionary = state.units[selected_unit_id]
 		if int(u2.ap) > 0 and not bool(u2.get("moved", false)):
 			_reach = state.get_reachable(u2)
-			for p in _reach.dist.keys():
-				if p != u2.pos:
-					_highlight_reachable.append(p)
+			# 过滤掉被占据的终点：战术无人机可以穿行，但不能停在单位或建筑上。
+			for p in state.get_move_destinations(u2):
+				_highlight_reachable.append(p)
 
 func _tiles_in_radius(center: Vector2i, radius: int) -> Array:
 	var out: Array = []
@@ -1591,11 +1796,20 @@ func _update_interaction() -> void:
 		var ent := state.get_entity_at(h)
 		var vis := state.is_visible(h)
 		var ent_visible := not ent.is_empty() and (int(ent.faction) == player_faction or vis)
+		if ent_visible and str(ent.kind) == "unit" and int(ent.faction) != player_faction:
+			var hidden_u := state.get_entity("unit", int(ent.id))
+			if not hidden_u.is_empty() and state.unit_hidden_from_faction(hidden_u, player_faction):
+				ent_visible = false
 		if ent_visible:
 			data.hover_entity_kind = str(ent.kind)
 			data.hover_entity_id = int(ent.id)
 		if commander_mode == "radar":
 			data.hover_kind = "tile_target"
+		elif commander_mode == "final":
+			if _highlight_targets.has(h):
+				data.hover_kind = "tile_target"
+			else:
+				data.hover_kind = "none"
 		elif commander_mode == "artillery":
 			if _highlight_targets.has(h):
 				data.hover_kind = "tile_target"
@@ -1610,7 +1824,14 @@ func _update_interaction() -> void:
 			var sk := state.get_skill(u, target_skill_idx)
 			if not sk.is_empty() and _highlight_targets.has(h):
 				data.hover_kind = "enemy" if str(sk.target) == "enemy" else ("ally" if str(sk.target) == "ally" else "tile_target")
-				if str(sk.target) == "tile":
+				if str(sk.effect) == "pierce_line":
+					var line := BattleState.hex_line(u.pos, h)
+					var line_preview: Array = []
+					for i in range(1, min(line.size(), int(sk.get("line_max", 5)) + 1)):
+						line_preview.append(line[i])
+					data["aoe_tiles"] = line_preview
+					data["aoe_center"] = h
+				elif str(sk.target) == "tile":
 					var aoe_tiles := _tiles_in_radius(h, int(sk.radius))
 					data["aoe_tiles"] = aoe_tiles
 					data["aoe_center"] = h
@@ -1626,7 +1847,7 @@ func _update_interaction() -> void:
 				if selected_unit_id != 0 and state.units.has(selected_unit_id) and int(ent.faction) != player_faction and vis:
 					var su2: Dictionary = state.units[selected_unit_id]
 					var bsk := state.get_skill(su2, 0)
-					if int(su2.ap) >= 1 and state.is_valid_skill_target_at(su2, bsk, h, true):
+					if not bsk.is_empty() and str(bsk.target) != "self" and state.skill_is_attack(bsk) and int(su2.ap) >= int(bsk.ap) and state.is_valid_skill_target_at(su2, bsk, h, true):
 						data.hover_kind = "enemy"
 					else:
 						data.hover_kind = "inspect"
@@ -1666,6 +1887,7 @@ func _refresh_commander() -> void:
 	var playable: bool = state.phase == BattleState.PHASE_PLAYER and not _busy
 	radar_btn.disabled = not playable
 	artillery_btn.disabled = not playable
+	final_btn.disabled = not playable
 	var rtxt := "雷达扫描 %d点" % BattleState.RADAR_COST
 	if int(state.radar_cd) > 0:
 		rtxt = "雷达扫描 %d回合" % int(state.radar_cd)
@@ -1678,14 +1900,29 @@ func _refresh_commander() -> void:
 	elif commander_mode == "artillery":
 		atxt = "◆ 炮火支援"
 	artillery_btn.text = atxt
+	var ftxt := "最终方案"
+	if not state.has_tech("tech_final"):
+		ftxt = "最终方案·未解锁"
+	elif not state.has_completed_structure(BattleState.TECH_CENTER_ID, player_faction):
+		ftxt = "最终方案·无中心"
+	elif state.titan_alive():
+		ftxt = "泰坦已部署"
+	if commander_mode == "final":
+		ftxt = "◆ 最终方案"
+	final_btn.text = ftxt
 	var rreason := state.commander_disabled_reason(BattleState.COMMANDER_RADAR)
 	var areason := state.commander_disabled_reason(BattleState.COMMANDER_ARTILLERY)
+	var freason := state.commander_disabled_reason(BattleState.COMMANDER_FINAL)
+	var fcost: Dictionary = GameData.FINAL_SOLUTION_COST
 	radar_btn.tooltip_text = "雷达扫描\n消耗 1 指挥点 · 冷却 3 回合\n揭示目标周围半径 4 格内的视野，持续 %d 个我方回合；结束后当地只保留已探索地形，敌方单位会重新隐入战争迷雾。\n当前：%s" % [BattleState.RADAR_LAST_TURNS, rreason if rreason != "" else "可以部署"]
 	artillery_btn.tooltip_text = "炮火支援\n消耗 2 指挥点 · 冷却 4 回合\n炮击一块可见区域，对中心及周围 1 格的敌人造成伤害（对单位基础 %d，对建筑基础 %d，再按装甲减免；对建筑有明显加成）。\n当前：%s" % [BattleState.ARTILLERY_UNIT_DAMAGE, BattleState.ARTILLERY_STRUCTURE_DAMAGE, areason if areason != "" else "可以呼叫"]
+	final_btn.tooltip_text = "最终方案 · 泰坦投放\n消耗 %d 合金、%d 能源，不消耗指挥点\n先研究「最终方案」，并确保轨道科技中心仍在运转；同一时间只能有一台泰坦。\n点击科技中心 6 格内的可见空地，投放终极单位泰坦。\n当前：%s" % [int(fcost.gears), int(fcost.aether), freason if freason != "" else "可以呼叫"]
 	if commander_mode == "radar":
 		commander_hint.text = "点击任意格部署雷达 · 右键取消"
 	elif commander_mode == "artillery":
 		commander_hint.text = "点击高亮区域呼叫炮击 · 右键取消"
+	elif commander_mode == "final":
+		commander_hint.text = "点击科技中心 6 格内的可见空地投放泰坦 · 右键取消"
 	elif state.phase != BattleState.PHASE_PLAYER:
 		commander_hint.text = ""
 	elif int(state.radar_pos.x) >= 0 and int(state.turn) <= int(state.radar_until_turn):
@@ -1792,9 +2029,17 @@ func _objective_bbcode() -> String:
 		else:
 			bb += "[color=#a3b08b]◆ 敌方月辉枢纽：已摧毁[/color]\n"
 		bb += "[color=#c0bdaf]◆ 我方前线指挥中心：%s[/color]" % ("安全" if state.structures.has(state.player_core_id) else "已失守")
+		var prog := state.narrative_progress()
+		if int(prog.total) > 0:
+			if str(prog.next) == "":
+				bb += "\n[color=#a3b08b]地标 %d/%d · 已抵达月辉枢纽[/color]" % [int(prog.seen), int(prog.total)]
+			else:
+				bb += "\n[color=#868b7d]地标 %d/%d · 当前位置：%s · 下一站：%s[/color]" % [int(prog.seen), int(prog.total), str(prog.last), str(prog.next)]
 		if bool(state.mission.extra_barracks):
-			bb += "\n[color=#868b7d]敌方咏星祭坛会持续增援，城东还部署着星辉壁垒与月棱重炮台。[/color]"
-		bb += "\n[color=#868b7d]派工兵到资源点旁修建采集器；步兵拆建筑效率很低，请用炮手、坦克或炮火支援。[/color]"
+			bb += "\n[color=#868b7d]敌方咏星祭坛与星穹圣所会持续增援，城东还部署着星辉壁垒与月棱重炮台。[/color]"
+		if int(state.mission.get("enemy_colossus_turn", -1)) > 0:
+			bb += "\n[color=#868b7d]星穹圣所将在第 %d 回合启动星穹巨像；它可被直接爆破或集火摧毁。[/color]" % int(state.mission.enemy_colossus_turn)
+		bb += "\n[color=#868b7d]派工兵到资源点旁修建采集器；步兵拆建筑效率很低，请用炮手、坦克、黑狐、泰坦或炮火支援。[/color]"
 	elif mode == GameData.OBJ_HOLD_NODES:
 		var owned := state.owned_objective_nodes(player_faction)
 		var need := int(state.hold_needed)
@@ -1865,6 +2110,20 @@ func _skill_button_text(u: Dictionary, idx: int) -> String:
 				line3 = "减伤 35% · 自身"
 			"build_collector":
 				line3 = "建造采集器 · %d 合金" % int(sk.get("cost_gears", 0))
+			"build_bridge":
+				line3 = "相邻水面 · %d 合金" % int(sk.get("cost_gears", 0))
+			"demolish_structure":
+				line3 = "直接摧毁建筑 · %d 合金" % int(sk.get("cost_gears", 0))
+			"emp":
+				line3 = "半径 %d · 压制 1 回合" % int(sk.radius)
+			"delayed_barrage":
+				line3 = "下回合落下 · 半径 %d" % int(sk.radius)
+			"pierce_line":
+				line3 = "直线 5 格 · 伤害 %d%%" % int(round(float(sk.power) * 100.0))
+			"summon":
+				line3 = "召唤 %d 名 · 自身周围" % int(sk.get("summon_count", 1))
+			"vanish":
+				line3 = "立刻隐匿 · 需无敌人贴身"
 			_:
 				var pct := int(round(float(sk.power) * 100.0))
 				if str(sk.target) == "tile":
@@ -1889,8 +2148,18 @@ func _skill_tooltip_text(u: Dictionary, idx: int) -> String:
 		txt += "\n[当前无法使用：%s]" % reason
 	return txt
 
+func _short_cost_text(gears: int, aether: int) -> String:
+	var parts: Array = []
+	if gears > 0:
+		parts.append("%d合" % gears)
+	if aether > 0:
+		parts.append("%d能" % aether)
+	if parts.is_empty():
+		return "免费"
+	return "+".join(parts)
+
 func _make_action_button(text: String, tip: String, disabled: bool, cb: Callable) -> Button:
-	var b := Ui.button(text, "action", 13, Vector2(102, 76))
+	var b := Ui.button(text, "action", 12, Vector2(102, 76))
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.tooltip_text = tip
@@ -1939,15 +2208,17 @@ func _refresh_dock() -> void:
 	# 指挥官技能瞄准模式
 	if commander_mode != "":
 		action_title.text = "战术指挥"
-		var cname := "雷达扫描" if commander_mode == "radar" else "炮火支援"
+		var cname := "雷达扫描" if commander_mode == "radar" else ("炮火支援" if commander_mode == "artillery" else "最终方案")
 		action_hint.text = "%s · 右键取消" % cname
 		var ccancel := Ui.button("取消瞄准  [右键]", "secondary", 14, Vector2(170, 44))
 		ccancel.pressed.connect(_cancel_modes_and_refresh)
 		action_buttons.add_child(ccancel)
 		if commander_mode == "radar":
 			action_footer.add_child(Ui.label("点击地图上任意位置部署雷达，揭示目标周围半径 %d 格的视野，持续 %d 个我方回合。" % [BattleState.RADAR_RADIUS, BattleState.RADAR_LAST_TURNS], 12, Ui.C_MUTED))
-		else:
+		elif commander_mode == "artillery":
 			action_footer.add_child(Ui.label("点击金色高亮的中心格呼叫轨道炮击；红色预览为覆盖范围。", 12, Ui.C_MUTED))
+		else:
+			action_footer.add_child(Ui.label("点击金色高亮格投放泰坦：必须位于轨道科技中心 6 格内、当前可见且未被占据。", 12, Ui.C_MUTED))
 		return
 	# 建造模式
 	if build_def_id != "":
@@ -1977,15 +2248,22 @@ func _refresh_dock() -> void:
 	# 普通模式：选中单位
 	if selected_unit_id != 0 and state.units.has(selected_unit_id):
 		var u2: Dictionary = state.units[selected_unit_id]
+		var udef := state.get_unit_def(u2)
 		action_title.text = "行动"
 		action_hint.text = "选择技能，或点击高亮格移动"
 		_add_unit_skill_buttons(u2, true)
-		if int(u2.ap) <= 0:
+		if bool(udef.get("cannot_attack", false)):
+			action_footer.add_child(Ui.label("电子鸟无法攻击。静止不动时隐身，只有敌人靠近 1 格内才会显形；每次移动都会暂时暴露。", 12, Ui.C_MUTED))
+		elif bool(u2.get("channeling", false)):
+			action_footer.add_child(Ui.label("正在引导曲射炮火，炮弹将在下个回合开始落到目标区域；引导期间不能移动，并且本回合不能再次攻击。", 12, Ui.C_GOLD_BRIGHT))
+		elif int(u2.ap) <= 0:
 			action_footer.add_child(Ui.label("该单位本回合的行动点已耗尽。", 12, Ui.C_MUTED))
 		elif bool(u2.get("moved", false)):
 			action_footer.add_child(Ui.label("本回合已移动；仍可攻击或使用技能，但不能再次移动。", 12, Ui.C_MUTED))
 		else:
 			action_footer.add_child(Ui.label("每回合只能移动一次；移动后仍可攻击或使用技能。", 12, Ui.C_MUTED))
+			if int(udef.get("attack_limit", 2)) <= 1:
+				action_footer.add_child(Ui.label("该单位每回合只能发动一次攻击。", 12, Ui.C_MUTED))
 		return
 	# 普通模式：选中建筑
 	if selected_structure_id != 0 and state.structures.has(selected_structure_id):
@@ -2005,8 +2283,16 @@ func _refresh_dock() -> void:
 			var wl := Ui.label("这座建筑将在下个我方回合开始时投入使用。", 14, Ui.C_MUTED)
 			action_buttons.add_child(wl)
 			return
-		action_title.text = "生产与建设" if bool(sdef.is_core) else "生产"
-		action_hint.text = "选择单位开始生产" if not bool(sdef.is_core) else "生产部队，或建造新的基地建筑"
+		var has_research: bool = not sdef.get("researches", []).is_empty()
+		if bool(sdef.is_core):
+			action_title.text = "生产与建设"
+			action_hint.text = "生产部队，或建造新的基地建筑"
+		elif has_research:
+			action_title.text = "生产与研究"
+			action_hint.text = "生产高科技单位，或研究新科技"
+		else:
+			action_title.text = "生产"
+			action_hint.text = "选择单位开始生产"
 		var produced_any := false
 		for def_id in sdef.produces:
 			var ud := GameData.get_unit_def(str(def_id))
@@ -2015,11 +2301,39 @@ func _refresh_dock() -> void:
 			produced_any = true
 			var reason := state.production_disabled_reason(selected_structure_id, str(def_id))
 			var cost := _cost_text(int(ud.cost_gears), int(ud.cost_aether))
-			var txt := "%s\n%s\n人口 %d · %d回合" % [str(ud.name), cost, int(ud.pop), int(ud.build_turns)]
+			var txt := "%s\n%s\n人口%d · %d回合" % [str(ud.name), cost, int(ud.pop), int(ud.build_turns)]
 			var tip := "%s\n%s\n消耗：%s · 人口 %d · 生产 %d 回合" % [str(ud.name), str(ud.desc), cost, int(ud.pop), int(ud.build_turns)]
+			if str(ud.get("require_tech", "")) != "":
+				tip += "\n科技需求：%s" % GameData.tech_unlock_name(str(ud.get("require_tech", "")))
+			if int(ud.get("start_rank", 0)) >= 2:
+				tip += "\n该单位出生即为王牌。"
 			if reason != "":
 				tip += "\n[当前无法生产：%s]" % reason
 			action_buttons.add_child(_make_action_button(txt, tip, reason != "", _on_produce_pressed.bind(str(def_id))))
+		if has_research:
+			for tech_id_v in sdef.get("researches", []):
+				var tech_id := str(tech_id_v)
+				var tdef := GameData.get_tech_def(tech_id)
+				if tdef.is_empty():
+					continue
+				var treason := state.tech_disabled_reason(selected_structure_id, tech_id)
+				var tcost := _cost_text(int(tdef.get("cost_gears", 0)), int(tdef.get("cost_aether", 0)))
+				var tcompact := _short_cost_text(int(tdef.get("cost_gears", 0)), int(tdef.get("cost_aether", 0)))
+				var ttxt := ""
+				if state.has_tech(tech_id):
+					ttxt = "%s\n已完成\n%s" % [str(tdef.name), "✓ 已研究"]
+				else:
+					ttxt = "%s\n%s\n研究 %d回合" % [str(tdef.name), tcompact, int(tdef.get("turns", 1))]
+				var ttip := "%s\n%s\n消耗：%s · 研究 %d 回合" % [str(tdef.name), str(tdef.get("desc", "")), tcost, int(tdef.get("turns", 1))]
+				var reqs: Array = tdef.get("requires", [])
+				if not reqs.is_empty():
+					var rnames: Array = []
+					for req in reqs:
+						rnames.append(GameData.tech_unlock_name(str(req)))
+					ttip += "\n前置科技：%s" % "、".join(rnames)
+				if treason != "":
+					ttip += "\n[当前无法研究：%s]" % treason
+				action_buttons.add_child(_make_action_button(ttxt, ttip, treason != "", _on_research_pressed.bind(tech_id)))
 		if bool(sdef.is_core):
 			for bdef_id in GameData.build_order(player_faction):
 				var bdef := GameData.get_structure_def(str(bdef_id))
@@ -2029,25 +2343,36 @@ func _refresh_dock() -> void:
 				var short_info := _short_build_info(bdef)
 				if str(bdef.get("unlock", "")) == "heavy" and not GameData.is_heavy_unlocked(mission_index):
 					short_info = "第一章后解锁"
-				var btxt := "%s\n建筑 · %s\n%s" % [str(bdef.name), _cost_text(int(bdef.cost_gears), int(bdef.cost_aether)), short_info]
+				var btxt := "%s\n%s\n%s" % [str(bdef.name), short_info, _short_cost_text(int(bdef.cost_gears), int(bdef.cost_aether))]
 				var btip := "%s\n消耗：%s\n%s" % [str(bdef.name), _cost_text(int(bdef.cost_gears), int(bdef.cost_aether)), str(bdef.desc)]
 				if breason != "":
 					btip += "\n[当前无法建造：%s]" % breason
 				action_buttons.add_child(_make_action_button(btxt, btip, breason != "", _on_build_pressed.bind(str(bdef_id))))
 		# 队列
-		if not sdef.produces.is_empty():
+		if not sdef.produces.is_empty() or has_research:
 			action_footer.add_child(Ui.label("队列", 12, Ui.C_MUTED))
 			if st.queue.is_empty():
 				action_footer.add_child(Ui.label("空", 12, Ui.C_DIM))
 			else:
 				for i in st.queue.size():
 					var item: Dictionary = st.queue[i]
-					var qdef := GameData.get_unit_def(str(item.def_id))
-					var qbtn := Ui.button("%s(%d回合) ×" % [str(qdef.name), int(item.turns_left)], "ghost", 12, Vector2(0, 22))
-					qbtn.tooltip_text = "点击取消该项生产并返还资源。"
+					var qname := ""
+					var qprefix := ""
+					if str(item.get("kind", "unit")) == "tech":
+						var qtdef := GameData.get_tech_def(str(item.def_id))
+						qname = str(qtdef.get("name", "研究项目"))
+						qprefix = "研究 "
+					else:
+						var qdef := GameData.get_unit_def(str(item.def_id))
+						qname = str(qdef.get("name", "生产项目"))
+					var qbtn := Ui.button("%s%s(%d回合) ×" % [qprefix, qname, int(item.turns_left)], "ghost", 12, Vector2(0, 22))
+					qbtn.tooltip_text = "点击取消该项研究并返还资源。" if str(item.get("kind", "unit")) == "tech" else "点击取消该项生产并返还资源。"
 					qbtn.pressed.connect(_on_cancel_queue_pressed.bind(selected_structure_id, i))
 					action_footer.add_child(qbtn)
-			if not bool(sdef.is_core):
+			if has_research:
+				action_footer.add_child(Ui.spacer())
+				action_footer.add_child(Ui.label("研究完成后，新单位会在对应建筑中解锁", 11, Ui.C_DIM))
+			elif not bool(sdef.is_core):
 				action_footer.add_child(Ui.spacer())
 				action_footer.add_child(Ui.label("建造请选择前线指挥中心", 11, Ui.C_DIM))
 		else:
@@ -2098,7 +2423,7 @@ func _show_briefing() -> void:
 	v.add_child(chip_row)
 	chip_row.add_child(Ui.chip("%s · %s" % [m.chapter, GameData.CAMPAIGNS[_key()].war_title], _accent(), Color(_accent(), 0.1)))
 	chip_row.add_child(Ui.spacer())
-	chip_row.add_child(Ui.chip("指挥官技能：雷达扫描 / 炮火支援", Ui.C_GOLD_BRIGHT, Color(Ui.C_GOLD, 0.1)))
+	chip_row.add_child(Ui.chip("指挥官技能：雷达扫描 / 炮火支援 / 最终方案", Ui.C_GOLD_BRIGHT, Color(Ui.C_GOLD, 0.1)))
 	v.add_child(Ui.title_label(str(mi.name), 42, Ui.C_GOLD_BRIGHT))
 	v.add_child(Ui.label(str(mi.tagline), 17, _accent().lightened(0.12), "semibold"))
 	v.add_child(Ui.hsep(Color(_accent(), 0.28)))
@@ -2122,7 +2447,7 @@ func _show_briefing() -> void:
 	var tv := Ui.vbox(4)
 	tip_panel.add_child(tv)
 	tv.add_child(Ui.label("作战提示", 12, Ui.C_GOLD, "semibold"))
-	var tips := Ui.label("开局建议：选中前线指挥中心，先建造步兵营房并补充机枪兵或炮手，再视资源建造重装工厂与哨戒机炮；指挥点每回合 +1，雷达扫描与炮火支援都在地图上方的战术指挥栏。", 13, Color("#e4e2cf"))
+	var tips := Ui.label("开局建议：选中前线指挥中心，先建造步兵营房并补充机枪兵或炮手，再视资源建造重装工厂、哨戒机炮与轨道科技中心；研究无人战术、磁暴与高级武器后解锁新兵种，最终方案则能投放泰坦。指挥点每回合 +1，雷达扫描、炮火支援与最终方案都在地图上方的战术指挥栏。", 13, Color("#e4e2cf"))
 	tips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tips.custom_minimum_size.x = 630
 	tv.add_child(tips)

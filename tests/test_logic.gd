@@ -33,8 +33,8 @@ func test_data() -> void:
 	section("静态数据")
 	check(GameData.MAPS.size() == 1, "当前版本应有 1 张地图")
 	check(GameData.MISSIONS.size() == 1, "当前版本应有 1 场战役")
-	check(GameData.UNITS.size() == 14, "应有 8 个人类单位与 6 个星辉单位")
-	check(GameData.STRUCTURES.size() == 13, "应有 13 个建筑定义")
+	check(GameData.UNITS.size() == 29, "应有 15 个人类单位与 14 个星辉单位")
+	check(GameData.STRUCTURES.size() == 15, "应有 15 个建筑定义")
 	check(GameData.UPGRADES.is_empty(), "单战役版本不启用旧军械库升级")
 	check(GameData.MAPS.has("austat"), "地图标识为 austat")
 	var m: Dictionary = GameData.MAPS["austat"]
@@ -89,7 +89,7 @@ func test_data() -> void:
 			check(seen.has(nd.pos), "资源点 %s 不可达" % str(nd.pos))
 	check(m.boss_e == Vector2i(-1, -1) and m.boss_h == Vector2i(-1, -1), "本战役无额外统帅出生点")
 	# 人类新兵种
-	var human_ids := ["scout", "engineer", "mgunner", "grenadier", "sniper", "tank", "hound", "medic_drone"]
+	var human_ids := ["scout", "engineer", "mgunner", "grenadier", "sniper", "tank", "hound", "medic_drone", "tactical_drone", "electronic_bird", "emp_trooper", "firebug", "teapot", "black_fox"]
 	for uid in human_ids:
 		check(GameData.UNITS.has(uid), "存在人类兵种 %s" % uid)
 		check(GameData.UNITS[uid].faction == GameData.HUMAN, "%s 属于人类阵营" % uid)
@@ -105,7 +105,7 @@ func test_data() -> void:
 	check(GameData.get_unit_def("hound").move == 8, "机械猎犬移动力 8")
 	check(GameData.get_unit_def("scout").move == 6, "侦察兵移动力 6")
 	check(GameData.get_unit_def("sniper").move == 4, "狙击手移动力 4")
-	check(GameData.get_unit_def("engineer").move == 4, "工兵移动力 4")
+	check(GameData.get_unit_def("engineer").move == 3, "工兵移动力 3")
 	check(GameData.get_unit_def("mgunner").move == 3 and GameData.get_unit_def("tank").move == 3, "机枪兵与坦克移动力 3")
 	check(GameData.get_unit_def("medic_drone").move == 6, "医疗无人机移动力 6")
 	check(GameData.get_unit_def("ent").move == 2, "森灵巨像移动力 2")
@@ -116,6 +116,8 @@ func test_data() -> void:
 	# 每个兵种都有王牌技能
 	for uid in GameData.UNITS.keys():
 		var udef: Dictionary = GameData.UNITS[uid]
+		if bool(udef.get("cannot_attack", false)) or bool(udef.get("summon_only", false)):
+			continue
 		check(udef.skills.size() >= 3, "%s 应有王牌技能" % uid)
 		var ace_sk: Dictionary = udef.skills[udef.skills.size() - 1]
 		check(bool(ace_sk.get("ace", false)), "%s 最后一项技能应为王牌技能" % uid)
@@ -123,8 +125,8 @@ func test_data() -> void:
 	check(GameData.STRUCTURES.has("core_h") and GameData.STRUCTURES["core_h"].name == "前线指挥中心", "前线指挥中心")
 	check(GameData.STRUCTURES["core_e"].name == "月辉枢纽", "月辉枢纽")
 	check(GameData.STRUCTURES["core_h"].produces.has("engineer"), "指挥中心可以生产工兵")
-	check(int(GameData.STRUCTURES["core_h"].armor) == 5 and int(GameData.STRUCTURES["core_h"].vision) == 4, "指挥中心保留重甲，但视野降为 4")
-	check(int(GameData.STRUCTURES["bastion_e"].armor) == 4 and int(GameData.STRUCTURES["bastion_e"].vision) == 3, "星辉壁垒的护甲与视野参数正确")
+	check(int(GameData.STRUCTURES["core_h"].armor) == 4 and int(GameData.STRUCTURES["core_h"].vision) == 4, "指挥中心护甲与视野参数正确")
+	check(int(GameData.STRUCTURES["bastion_e"].armor) == 3 and int(GameData.STRUCTURES["bastion_e"].vision) == 3, "星辉壁垒的护甲与视野参数正确")
 	check(GameData.STRUCTURES["workshop_h"].produces.has("mgunner") and GameData.STRUCTURES["workshop_h"].produces.has("sniper"), "步兵营房生产机枪兵/炮手/狙击手")
 	check(GameData.STRUCTURES["heavy_h"].produces.has("tank") and GameData.STRUCTURES["heavy_h"].produces.has("hound"), "重装工厂生产坦克/机械猎犬")
 	check(GameData.STRUCTURES["collector_h"].is_collector and GameData.STRUCTURES["collector_h"].faction == GameData.HUMAN, "采集器定义")
@@ -146,7 +148,7 @@ func test_data() -> void:
 	check(not mission.boss, "本战役无统帅")
 	check(mission.extra_barracks and mission.extra_turret, "敌方有祭坛与月辉塔")
 	check(int(mission.start_gears) == 550 and int(mission.start_aether) == 6, "初始资源")
-	check(int(mission.pop_cap) == 12 and int(mission.enemy_pop_cap) == 4, "双方人口上限")
+	check(int(mission.pop_cap) == 24 and int(mission.enemy_pop_cap) == 10, "双方人口上限")
 	check(GameData.NODE_NAMES.scrap == "合金残骸" and GameData.NODE_NAMES.aether == "能源井", "资源点名")
 	check(GameData.TERRAIN_INFO["trench"].name == "战壕" and str(GameData.TERRAIN_INFO["trench"].desc).find("40%") >= 0, "战壕地形说明")
 	check(str(GameData.TERRAIN_INFO["highpoint"].desc).find("制高点") >= 0, "制高点地形说明")
@@ -264,7 +266,7 @@ func test_enemy_turn_terminates() -> void:
 		check(inner < 3000, "AI 回合步数异常")
 		if st.get_enemy_units().size() > 3:
 			enemy_grew = true
-		check(st.enemy_cap == 4, "敌方人口上限为 4")
+		check(st.enemy_cap == 10, "敌方人口上限为 10")
 	check(enemy_grew, "敌方应通过核心/祭坛获得增援")
 	check(st.phase == BattleState.PHASE_PLAYER or st.phase == BattleState.PHASE_DEFEAT or st.phase == BattleState.PHASE_VICTORY, "多次回合后阶段有效")
 	check(steps_total > 0, "敌方 AI 应执行过行动")
@@ -662,7 +664,7 @@ func test_new_mechanics() -> void:
 	st_ace._award_kill_xp(mg_a, 2)
 	check(st_ace.unit_rank(mg_a) == 2, "累计击毁 3 个敌人晋升王牌")
 	check(not st_ace.is_skill_locked(mg_a, st_ace.get_skill(mg_a, 2)), "王牌解锁专属技能")
-	check(st_ace.is_skill_locked(eng_a, st_ace.get_skill(eng_a, 2)), "工兵初始仍锁定")
+	check(st_ace.is_skill_locked(eng_a, st_ace.get_skill(eng_a, 3)), "工兵初始仍锁定")
 	var got_rank2 := false
 	for er in st_ace.consume_events():
 		if str(er.get("type", "")) == "rank" and int(er.get("unit_id", 0)) == int(mg_a.id) and int(er.get("rank", 0)) == 2:

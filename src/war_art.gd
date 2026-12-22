@@ -207,6 +207,8 @@ static func draw_terrain_patch(canvas: CanvasItem, center: Vector2, terrain: Str
 			col = (p.water_hi as Color).lerp(p.water_lo as Color, 0.45)
 		"shallow":
 			col = (p.shallow as Color).lightened(0.02)
+		"float_bridge":
+			col = (p.water_lo as Color).darkened(0.08)
 		"mountain":
 			col = (p.rock_lo as Color).darkened(0.06)
 		_:
@@ -243,11 +245,117 @@ static func draw_terrain_tile(canvas: CanvasItem, center: Vector2, terrain: Stri
 			_draw_water(canvas, center, p, rng)
 		"shallow":
 			_draw_ford(canvas, center, p, rng)
+		"float_bridge":
+			_draw_float_bridge(canvas, center, p, rng)
 		"mountain":
 			if biome == "ruins":
 				_draw_ruin_tower(canvas, center, p, rng)
 			else:
 				_draw_mountain(canvas, center, p, rng)
+	if biome == "ruins":
+		_draw_ruins_city_details(canvas, center, terrain, p, rng, col, row)
+
+static func _draw_ruins_city_details(canvas: CanvasItem, center: Vector2, terrain: String, p: Dictionary, rng: RandomNumberGenerator, col: int, row: int) -> void:
+	# 奥斯塔特不是荒野：在泥土和植被之间保留断裂的沥青路、人行道、弹坑和霓虹残片。
+	if terrain == "plain":
+		var road_row := row == 8 or row == 12 or row == 5
+		var road_col := col == 4 or col == 9 or col == 19 or col == 23
+		var on_road := (road_row and col >= 3 and col <= 25) or (road_col and row >= 3 and row <= 15)
+		if on_road:
+			var slab := [center + Vector2(-47, -25), center + Vector2(30, -31), center + Vector2(51, -8), center + Vector2(43, 24), center + Vector2(-28, 32), center + Vector2(-53, 8)]
+			Art.poly(canvas, slab, Color("#343630", 0.50))
+			Art.poly(canvas, [center + Vector2(-38, -23), center + Vector2(26, -27), center + Vector2(42, -9), center + Vector2(34, 15), center + Vector2(-26, 23), center + Vector2(-44, 7)], Color("#4a4a41", 0.28))
+			Art.polyline(canvas, [center + Vector2(-47, -25), center + Vector2(30, -31), center + Vector2(51, -8)], Color("#8d8976", 0.24), 1.6)
+			Art.polyline(canvas, [center + Vector2(-28, 32), center + Vector2(43, 24), center + Vector2(51, -8)], Color("#7c7765", 0.18), 1.2)
+			for i in 3:
+				var x := -28.0 + float(i) * 26.0
+				if road_row:
+					Art.line(canvas, center + Vector2(x, 14), center + Vector2(x + 11, 15), Color("#c0b58f", 0.28), 2.0)
+				else:
+					Art.line(canvas, center + Vector2(x * 0.5, -20), center + Vector2(x * 0.5, -9), Color("#c0b58f", 0.26), 2.0)
+			for i in 3:
+				var cp := center + Vector2(rng.randf_range(-34, 34), rng.randf_range(-14, 22))
+				Art.polyline(canvas, [cp, cp + Vector2(rng.randf_range(-11, 11), rng.randf_range(-7, 7)), cp + Vector2(rng.randf_range(-17, 17), rng.randf_range(-11, 11))], Color("#171712", 0.42), 1.2)
+		else:
+			# 人行道碎板、碎砖与裸露钢筋
+			for i in 2:
+				var sp := center + Vector2(rng.randf_range(-33, 30), rng.randf_range(-18, 24))
+				var sw := rng.randf_range(11.0, 22.0)
+				Art.poly(canvas, [sp + Vector2(-sw, -5), sp + Vector2(sw, -8), sp + Vector2(sw + 3, 5), sp + Vector2(-sw + 2, 7)], Color("#777362", 0.18))
+				Art.polyline(canvas, [sp + Vector2(-sw, -5), sp + Vector2(sw, -8), sp + Vector2(sw + 3, 5)], Color("#b4ad90", 0.23), 1.0)
+		# 弹坑、碎石、断钢筋与顽强生长的草
+		for i in 2:
+			var hole := center + Vector2(rng.randf_range(-34, 34), rng.randf_range(-22, 26))
+			Art.ellipse(canvas, hole, rng.randf_range(4.5, 9.5), rng.randf_range(2.4, 5.0), Color("#25251f", 0.35), rng.randf_range(-0.5, 0.5))
+			Art.arc(canvas, hole, rng.randf_range(6.0, 11.0), -1.2, 1.8, Color("#7c7561", 0.2), 1.0)
+		for i in 3:
+			var rp := center + Vector2(rng.randf_range(-34, 34), rng.randf_range(-20, 28))
+			Art.poly(canvas, [rp + Vector2(-4, 2), rp + Vector2(-1, -5), rp + Vector2(5, -1), rp + Vector2(3, 4)], Color("#746b5b", 0.45))
+			Art.polyline(canvas, [rp + Vector2(0, 1), rp + Vector2(7, -3), rp + Vector2(10, 5)], Color("#855b3e", 0.4), 0.9)
+		if rng.randf() < 0.35:
+			var gp := center + Vector2(rng.randf_range(-30, 30), rng.randf_range(8, 27))
+			for j in 3:
+				Art.line(canvas, gp + Vector2(float(j) * 3.0 - 3.0, 0), gp + Vector2(float(j) * 3.8 - 4.0, -5.0 - float(j)), Color(C_MOSS, 0.46), 1.0)
+		# 倒塌的街灯/告示牌与褪色全息广告
+		if rng.randf() < 0.12:
+			var px := center + Vector2(rng.randf_range(-44, 44), rng.randf_range(-24, 22))
+			Art.line(canvas, px + Vector2(0, 23), px + Vector2(6, -24), Color("#3b352c", 0.9), 1.8)
+			Art.line(canvas, px + Vector2(6, -24), px + Vector2(22, -17), Color("#3b352c", 0.85), 1.2)
+			Art.circle(canvas, px + Vector2(22, -17), 2.2, Color(C_GLOW, 0.25 + rng.randf_range(0.0, 0.12)))
+		if rng.randf() < 0.075:
+			var bx := center + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, -4))
+			Art.rrect(canvas, bx, 23.0, 12.0, 2.0, Color("#1d1e1b", 0.55), Color("#b3945c", 0.28), 1.0)
+			Art.line(canvas, bx + Vector2(-7, -1), bx + Vector2(-1, -2), Color("#8cd2c1", 0.35 + rng.randf_range(0.0, 0.18)), 2.4)
+			Art.line(canvas, bx + Vector2(2, 2), bx + Vector2(8, 1), Color(C_FIRE, 0.28), 1.8)
+		# 城市地下管网的小井盖/断裂格栅
+		if rng.randf() < 0.2:
+			var mh := center + Vector2(rng.randf_range(-28, 28), rng.randf_range(-12, 24))
+			Art.ellipse(canvas, mh, 7.5, 3.6, Color("#373a33", 0.5), 0.0)
+			Art.arc(canvas, mh, 8.0, 0.2, PI - 0.2, Color("#9a947e", 0.25), 1.1)
+			for j in 2:
+				Art.line(canvas, mh + Vector2(-4.0 + float(j) * 4.0, -2.0), mh + Vector2(-4.0 + float(j) * 4.0, 2.0), Color("#191b17", 0.55), 0.8)
+	elif terrain == "mountain":
+		# 塌楼脚下散落更多混凝土碎块与扭曲钢筋
+		for i in 3:
+			var mp := center + Vector2(rng.randf_range(-38, 38), rng.randf_range(8, 30))
+			Art.poly(canvas, [mp + Vector2(-7, 4), mp + Vector2(-2, -5), mp + Vector2(7, 0), mp + Vector2(4, 6)], Color("#716a5b", 0.36))
+		for i in 2:
+			var rp2 := center + Vector2(rng.randf_range(-32, 32), rng.randf_range(6, 26))
+			Art.polyline(canvas, [rp2, rp2 + Vector2(rng.randf_range(-12, 12), rng.randf_range(-10, 4))], Color("#8b5e3f", 0.36), 1.2)
+	elif terrain == "trench":
+		for i in 2:
+			var tp := center + Vector2(rng.randf_range(-30, 30), rng.randf_range(-14, 20))
+			Art.poly(canvas, [tp + Vector2(-5, 2), tp + Vector2(-1, -4), tp + Vector2(6, -1), tp + Vector2(3, 5)], Color("#6e6657", 0.35))
+
+static func draw_landmark_label(canvas: CanvasItem, center: Vector2, name: String, kind: String) -> void:
+	# 城区的旧地图注记：把地标与城市叙事固定在同一张战图上
+	var icon := "arrow"
+	var tint := Color("#d6c39b")
+	match kind:
+		"landing":
+			icon = "arrow"
+			tint = Color("#b6e8df")
+		"street":
+			icon = "gear"
+		"bridge":
+			icon = "shield"
+		"plaza":
+			icon = "shield"
+		"sanctum":
+			icon = "star"
+			tint = Color("#e0c1df")
+		"nexus":
+			icon = "crown"
+			tint = Color("#f0d08a")
+	var f := Ui.font("semibold")
+	var fsize := 12
+	var tw := f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+	var w := tw + 38.0
+	var pos := center + Vector2(0, -64.0)
+	Art.rrect(canvas, pos, w + 8.0, 24.0, 8.0, Color(0.035, 0.05, 0.047, 0.72), Color(tint, 0.42), 1.0)
+	Art.draw_icon(canvas, icon, pos + Vector2(-w * 0.5 + 14.0, 0.0), 15.0, tint)
+	canvas.draw_string(f, pos + Vector2(-w * 0.5 + 26.0, 4.0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(tint.lightened(0.18), 0.88))
+	Art.line(canvas, pos + Vector2(0, 12.0), pos + Vector2(0, 28.0), Color(tint, 0.22), 1.0)
 
 static func _draw_plain(canvas: CanvasItem, center: Vector2, p: Dictionary, biome: String, rng: RandomNumberGenerator) -> void:
 	# 泥地、苔藓与草笔触
@@ -635,7 +743,7 @@ static func draw_objective_marker(canvas: CanvasItem, pos: Vector2, color: Color
 # 单位
 # ---------------------------------------------------------------------------
 
-static func draw_unit(canvas: CanvasItem, center: Vector2, unit: Dictionary, player_faction: int, selected: bool = false, hovered: bool = false, time: float = 0.0, scale: float = 1.0, show_bars: bool = true) -> void:
+static func draw_unit(canvas: CanvasItem, center: Vector2, unit: Dictionary, player_faction: int, selected: bool = false, hovered: bool = false, time: float = 0.0, scale: float = 1.0, show_bars: bool = true, stealthed: bool = false) -> void:
 	var faction := int(unit.faction)
 	var team_col := C_PLAYER if faction == player_faction else C_ENEMY
 	var is_boss := bool(unit.get("is_boss", false))
@@ -674,6 +782,20 @@ static func draw_unit(canvas: CanvasItem, center: Vector2, unit: Dictionary, pla
 			_h_hound(canvas, o, s, time)
 		"medic":
 			_h_medic_drone(canvas, o, s, time)
+		"tactical_drone":
+			_h_tactical_drone(canvas, o, s, time)
+		"electronic_bird":
+			_h_electronic_bird(canvas, o, s, time)
+		"emp_trooper":
+			_h_emp_trooper(canvas, o, s, time)
+		"firebug":
+			_h_firebug(canvas, o, s, time)
+		"teapot":
+			_h_teapot(canvas, o, s, time)
+		"black_fox":
+			_h_black_fox(canvas, o, s, time)
+		"titan":
+			_h_titan(canvas, o, s, time)
 		"lorekeeper":
 			_e_lorekeeper(canvas, o, s, time)
 		"dancer":
@@ -684,8 +806,32 @@ static func draw_unit(canvas: CanvasItem, center: Vector2, unit: Dictionary, pla
 			_e_mage(canvas, o, s, time)
 		"ent":
 			_e_ent(canvas, o, s, time)
+		"necromancer":
+			_e_necromancer(canvas, o, s, time)
+		"skeleton":
+			_e_skeleton(canvas, o, s, time)
+		"chaos_mage":
+			_e_chaos_mage(canvas, o, s, time)
+		"astral_marksman":
+			_e_astral_marksman(canvas, o, s, time)
+		"thunder_mage":
+			_e_thunder_mage(canvas, o, s, time)
+		"moonsteel_guard":
+			_e_moonsteel_guard(canvas, o, s, time)
+		"astral_rider":
+			_e_astral_rider(canvas, o, s, time)
+		"astral_colossus":
+			_e_astral_colossus(canvas, o, s, time)
 		_:
 			Art.circle(canvas, o, 15.0 * s, C_STEEL)
+	if stealthed:
+		# 静止隐身的电子鸟：玩家视野中用淡青色隐匿光环与注记标示。
+		Art.ellipse(canvas, o + Vector2(0, 2) * s, 30.0 * s, 35.0 * s, Color(0.08, 0.23, 0.24, 0.26), 0.0)
+		Art.ring(canvas, center + Vector2(0, 24.0 * s), 30.0 * s, Color("#8ee6dd", 0.38 + 0.12 * sin(time * 2.4)), 1.2 * s)
+		for i in 3:
+			var a := time * 0.8 + float(i) * 2.1
+			Art.circle(canvas, center + Vector2(cos(a) * 26.0, -8.0 + sin(a) * 17.0) * s, 1.3 * s, Color("#b7f4ee", 0.4))
+		_label(canvas, "隐匿", center + Vector2(0, -62.0 * s), 12, Color("#bfe9e6"))
 	if is_boss:
 		Art.draw_icon(canvas, "crown", o + Vector2(0, -50.0) * s, 22.0 * s, Color("#b9a67c"))
 	if bool(unit.get("guard", false)):
@@ -1665,6 +1811,10 @@ static func draw_structure(canvas: CanvasItem, center: Vector2, st: Dictionary, 
 			_s_repair_station(canvas, center, s, time)
 		"nexus_e":
 			_s_nexus_e(canvas, center, s, time)
+		"orbital_lab":
+			_s_orbital_lab(canvas, center, s, time)
+		"sanctum_e":
+			_s_sanctum_e(canvas, center, s, time)
 		_:
 			Art.rrect(canvas, center, 44.0 * s, 34.0 * s, 4.0 * s, C_STEEL_LO)
 	if bool(st.get("under_construction", false)):
@@ -2357,3 +2507,691 @@ static func tuft_static(canvas: CanvasItem, pos: Vector2, color: Color, s: float
 	Art.line(canvas, pos, pos + Vector2(-4, -10) * s, color, 1.2 * s)
 	Art.line(canvas, pos, pos + Vector2(1, -13) * s, color.lightened(0.06), 1.1 * s)
 	Art.line(canvas, pos, pos + Vector2(5, -8) * s, color.darkened(0.08), 1.2 * s)
+
+# ---------------------------------------------------------------------------
+# v0.7 单位：人类高科技与轨道武器
+# ---------------------------------------------------------------------------
+
+static func _h_tactical_drone(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var bob := sin(time * 2.8 + o.x * 0.02) * 2.0
+	var b := o + Vector2(0, -8.0 + bob) * s
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var hub := b + Vector2(sx * 8.0, sy * 2.2) * s
+			var rotor := b + Vector2(sx * 25.0, sy * 8.0) * s
+			Art.line(canvas, hub, rotor, Color(C_TECH_LO, 0.97), 2.7 * s)
+			Art.line(canvas, hub + Vector2(0, -0.8) * s, rotor + Vector2(0, -0.8) * s, Color(C_TECH_HI, 0.32), 0.9 * s)
+			var ang: float = time * 9.0 * sx * sy + sx * 0.8
+			Art.ellipse(canvas, rotor, 14.0 * s, 4.4 * s, Color(0.68, 0.84, 0.8, 0.13), 0.0)
+			Art.line(canvas, rotor - Vector2(cos(ang), sin(ang) * 0.35) * 11.5 * s, rotor + Vector2(cos(ang), sin(ang) * 0.35) * 11.5 * s, Color(C_TECH_HI, 0.6), 1.4 * s)
+			Art.line(canvas, rotor - Vector2(cos(ang + 1.57), sin(ang + 1.57) * 0.35) * 11.5 * s, rotor + Vector2(cos(ang + 1.57), sin(ang + 1.57) * 0.35) * 11.5 * s, Color(C_TECH_LO, 0.86), 1.1 * s)
+			Art.ellipse(canvas, rotor, 3.0 * s, 2.0 * s, Color(C_TECH_LO, 0.98))
+			Art.circle(canvas, rotor, 1.0 * s, Color(C_GLOW, 0.58 + 0.18 * sin(time * 5.0 + sx + sy)))
+	var body := [b + Vector2(-14, -8) * s, b + Vector2(-5, -15) * s, b + Vector2(11, -13) * s, b + Vector2(17, -2) * s, b + Vector2(9, 9) * s, b + Vector2(-9, 10) * s, b + Vector2(-16, 2) * s]
+	Art.poly(canvas, body, Color(C_TECH, 0.99))
+	_armor_grad(canvas, body, Color(C_TECH_HI, 0.30), Color(C_TECH_LO, 0.5))
+	Art.polyline(canvas, body, Color(0.03, 0.045, 0.04, 0.95), 1.7 * s, true)
+	Art.ellipse(canvas, b + Vector2(9, -2) * s, 4.0 * s, 3.0 * s, Color("#0a1210", 0.97), -0.1)
+	Art.ellipse(canvas, b + Vector2(10, -2) * s, 2.4 * s, 1.6 * s, Color(C_GLOW, 0.74 + 0.2 * sin(time * 3.0)), -0.1)
+	Art.line(canvas, b + Vector2(-10, -7) * s, b + Vector2(-5, -2) * s, Color(C_TECH_HI, 0.36), 1.0 * s)
+	for sx2 in [-1.0, 1.0]:
+		Art.rrect(canvas, b + Vector2(sx2 * 11.0, 8.6) * s, 12.0 * s, 4.0 * s, 1.3 * s, Color(C_TECH_LO, 0.96), Color(C_TECH_HI, 0.28), 0.8 * s)
+		Art.line(canvas, b + Vector2(sx2 * 17.5, 8.6) * s, b + Vector2(sx2 * 25.0, 9.0) * s, Color(C_TECH_LO, 0.96), 2.0 * s)
+		Art.line(canvas, b + Vector2(sx2 * 19.0, 7.6) * s, b + Vector2(sx2 * 24.0, 8.0) * s, Color(C_TECH_HI, 0.35), 0.8 * s)
+	Art.line(canvas, b + Vector2(-13, -9) * s, b + Vector2(-21, -24) * s, Color(C_TECH_HI, 0.62), 1.1 * s)
+	Art.circle(canvas, b + Vector2(-21.4, -24.8) * s, 1.3 * s, Color(C_AMBER, 0.55 + 0.2 * sin(time * 3.0)))
+	Art.line(canvas, b + Vector2(-8, 3) * s, b + Vector2(7, 4) * s, Color(C_GLOW, 0.30), 1.0 * s)
+	Art.circle(canvas, b + Vector2(-5, 1) * s, 1.1 * s, Color(C_BRASS, 0.55))
+	_unit_rim(canvas, [b + Vector2(-16, 2) * s, b + Vector2(-9, -13) * s, b + Vector2(11, -14) * s], Color(0.73, 1.0, 0.94, 0.32), 1.2, s, 2.0)
+	_unit_rim(canvas, [b + Vector2(-18, 18) * s, b + Vector2(-5, 20) * s, b + Vector2(16, 16) * s], Color(1.0, 0.79, 0.45, 0.28), 1.0, s)
+
+static func _h_electronic_bird(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var bob := sin(time * 2.4 + o.x * 0.02) * 1.6
+	var b := o + Vector2(0, -5.0 + bob) * s
+	# 电子鸟：两片棱角分明的人工羽翼
+	for sx in [-1.0, 1.0]:
+		var wing := [b + Vector2(sx * 4.0, -3.0) * s, b + Vector2(sx * 18.0, -9.0) * s, b + Vector2(sx * 33.0, -2.0) * s, b + Vector2(sx * 25.0, 5.0) * s, b + Vector2(sx * 13.0, 3.5) * s, b + Vector2(sx * 5.0, 4.0) * s]
+		Art.poly(canvas, wing, Color("#28494e", 0.95))
+		Art.polyline(canvas, wing, Color(C_TECH_HI, 0.48), 1.1 * s, true)
+		for i in 3:
+			var t := 0.32 + float(i) * 0.19
+			var p0 := b + Vector2(sx * (5.0 + t * 18.0), -1.0 - t * 4.5) * s
+			var p1 := b + Vector2(sx * (8.0 + t * 19.0), 3.0 + t * 0.7) * s
+			Art.line(canvas, p0, p1, Color(C_GLOW, 0.42), 0.9 * s)
+		Art.line(canvas, b + Vector2(sx * 12, 2.5) * s, b + Vector2(sx * 27, 4.0) * s, Color(C_TECH_HI, 0.28), 1.0 * s)
+		Art.circle(canvas, b + Vector2(sx * 30.5, -2.4) * s, 1.25 * s, Color(C_AMBER, 0.5 + 0.15 * sin(time * 4.0 + sx)))
+	# 机体与尾羽
+	var body := [b + Vector2(-11, 0) * s, b + Vector2(-5, -7) * s, b + Vector2(9, -6) * s, b + Vector2(16, -1) * s, b + Vector2(8, 6) * s, b + Vector2(-5, 6) * s]
+	Art.poly(canvas, body, Color(C_TECH, 0.99))
+	_armor_grad(canvas, body, Color(C_TECH_HI, 0.28), Color(C_TECH_LO, 0.42))
+	Art.polyline(canvas, body, Color(0.03, 0.05, 0.045, 0.95), 1.5 * s, true)
+	Art.poly(canvas, [b + Vector2(-9, 2) * s, b + Vector2(-21, 10) * s, b + Vector2(-25, 3) * s, b + Vector2(-16, 1) * s], Color(C_TECH_LO, 0.94))
+	Art.polyline(canvas, [b + Vector2(-9, 2) * s, b + Vector2(-21, 10) * s, b + Vector2(-25, 3) * s], Color(C_TECH_HI, 0.35), 1.0 * s, true)
+	Art.ellipse(canvas, b + Vector2(9, -2) * s, 4.0 * s, 3.0 * s, Color("#09120f", 0.98), -0.15)
+	Art.circle(canvas, b + Vector2(10, -2.2) * s, 1.8 * s, Color(C_GLOW, 0.78 + 0.18 * sin(time * 3.4)))
+	Art.circle(canvas, b + Vector2(10.4, -2.5) * s, 1.1 * s, Color("#f4fff8", 0.75))
+	Art.line(canvas, b + Vector2(-5, -7) * s, b + Vector2(-12, -19) * s, Color(C_TECH_HI, 0.68), 1.1 * s)
+	Art.circle(canvas, b + Vector2(-12.4, -19.8) * s, 1.25 * s, Color(C_GLOW, 0.56 + 0.18 * sin(time * 3.0)))
+	Art.line(canvas, b + Vector2(0, 5) * s, b + Vector2(-2, 14) * s, Color(C_TECH_LO, 0.92), 1.4 * s)
+	Art.line(canvas, b + Vector2(-2, 14) * s, b + Vector2(4, 16) * s, Color(C_TECH_HI, 0.33), 1.0 * s)
+	Art.arc(canvas, b + Vector2(0, 1) * s, 13.0 * s, -0.8, 0.9, Color(C_GLOW, 0.25), 0.9 * s)
+	_unit_rim(canvas, [b + Vector2(-5, -7) * s, b + Vector2(9, -7) * s, b + Vector2(16, -1) * s], Color(0.64, 1.0, 0.95, 0.30), 1.0, s, 1.8)
+
+static func _h_emp_trooper(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	_h_legs(canvas, o, s, 7.0, 4.6)
+	_tech_pack(canvas, o, s, 14.0, 22.0)
+	# 磁暴步兵的脉冲线圈背包
+	for i in 3:
+		var cy := -14.0 + float(i) * 6.5
+		Art.arc(canvas, o + Vector2(-12, cy) * s, 8.5 * s, -1.1, 1.1, Color("#78cce4", 0.58), 1.7 * s)
+		Art.arc(canvas, o + Vector2(-12, cy) * s, 11.0 * s, -0.9, 0.9, Color("#527f91", 0.36), 1.1 * s)
+	Art.rrect(canvas, o + Vector2(-19, -4) * s, 5.4 * s, 18.0 * s, 1.8 * s, Color(C_TECH_LO, 0.97), Color("#7bc6df", 0.32), 0.9 * s)
+	_tech_torso(canvas, o, s, 1.04)
+	for sx in [-1.0, 1.0]:
+		Art.poly(canvas, [o + Vector2(sx * 12, -8) * s, o + Vector2(sx * 21, -5) * s, o + Vector2(sx * 20, 4) * s, o + Vector2(sx * 12, 2) * s], Color(C_TECH, 0.95))
+		Art.line(canvas, o + Vector2(sx * 14, -7) * s, o + Vector2(sx * 20, -4) * s, Color(C_TECH_HI, 0.44), 1.2 * s)
+		Art.circle(canvas, o + Vector2(sx * 19, -1) * s, 1.2 * s, Color(C_GLOW, 0.45 + 0.15 * sin(time * 3.0 + sx)))
+	_arm(canvas, o + Vector2(-9, -3) * s, o + Vector2(-3, 5) * s, s, Color(C_TECH, 0.96), 4.3)
+	_arm(canvas, o + Vector2(10, -3) * s, o + Vector2(17, 2) * s, s, Color(C_TECH, 0.96), 4.3)
+	_tech_helmet(canvas, o + Vector2(0, -20) * s, s, Color("#8bd8f0"), true, false)
+	_tech_rifle(canvas, o + Vector2(-2, 1) * s, Vector2(1, -0.12), s, 29.0, true)
+	# 电磁步枪线圈与枪口电火花
+	for i in 3:
+		var ep := o + Vector2(6.0 + float(i) * 6.0, 0.8 - float(i) * 0.7) * s
+		Art.arc(canvas, ep, 4.0 * s, -1.0, 1.0, Color("#92d8ed", 0.66), 1.2 * s)
+	Art.circle(canvas, o + Vector2(28, -2.8) * s, 3.6 * s + sin(time * 4.0) * 0.5, Color("#7bd2ea", 0.28))
+	Art.circle(canvas, o + Vector2(28, -2.8) * s, 1.5 * s, Color("#e4fbff", 0.88))
+	for i in 3:
+		var ax := o + Vector2(25.0 + float(i) * 4.0, -3.0 - float(i) * 3.5) * s
+		Art.polyline(canvas, [o + Vector2(-16, -23 + i * 3) * s, ax, ax + Vector2(3, 2) * s], Color("#92d8ed", 0.42), 0.9 * s)
+	_unit_rim(canvas, [o + Vector2(-18, -10) * s, o + Vector2(-9, -26) * s, o + Vector2(8, -27) * s], Color(0.56, 0.94, 1.0, 0.35), 1.1, s, 2.0)
+
+static func _h_firebug(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var flare := 0.5 + 0.5 * sin(time * 5.0 + o.x * 0.03)
+	_h_legs(canvas, o, s, 7.2, 4.6)
+	# 双燃料罐背包
+	for sx in [-1.0, 1.0]:
+		Art.rrect(canvas, o + Vector2(sx * 9.5 - 5.0, -2.0) * s, 10.0 * s, 27.0 * s, 4.0 * s, Color("#7a3f2c", 0.98), Color("#e2a15e", 0.45), 1.2 * s)
+		Art.ellipse(canvas, o + Vector2(sx * 9.5, -15.0) * s, 5.5 * s, 2.4 * s, Color("#b25c33", 0.95))
+		Art.ellipse(canvas, o + Vector2(sx * 9.5, -14.3) * s, 3.4 * s, 1.2 * s, Color("#f2b272", 0.36))
+		Art.line(canvas, o + Vector2(sx * 9.5 - 4.0, 2.0) * s, o + Vector2(sx * 9.5 + 4.0, 2.0) * s, Color(C_BRASS, 0.6), 1.2 * s)
+		Art.circle(canvas, o + Vector2(sx * 9.5, 12.0) * s, 2.0 * s, Color("#3a231c", 0.95))
+		Art.circle(canvas, o + Vector2(sx * 9.5, 12.0) * s, 0.9 * s, Color(C_FIRE, 0.42 + flare * 0.2))
+	_tech_torso(canvas, o, s, 1.0)
+	for sx in [-1.0, 1.0]:
+		Art.poly(canvas, [o + Vector2(sx * 12, -8) * s, o + Vector2(sx * 22, -5) * s, o + Vector2(sx * 21, 4) * s, o + Vector2(sx * 12, 2) * s], Color("#5e3b2c", 0.96))
+		Art.line(canvas, o + Vector2(sx * 14, -7) * s, o + Vector2(sx * 21, -4) * s, Color("#dd9959", 0.5), 1.2 * s)
+	_arm(canvas, o + Vector2(-9, -3) * s, o + Vector2(-4, 5) * s, s, Color(C_TECH, 0.96), 4.3)
+	_arm(canvas, o + Vector2(10, -3) * s, o + Vector2(17, 1) * s, s, Color(C_TECH, 0.96), 4.3)
+	_tech_helmet(canvas, o + Vector2(0, -20) * s, s, Color("#ffb56f"), true, false)
+	# 软管与喷火器
+	Art.polyline(canvas, [o + Vector2(-16, -12) * s, o + Vector2(-21, 1) * s, o + Vector2(-4, 8) * s, o + Vector2(8, 5) * s], Color("#241b18", 0.92), 2.5 * s)
+	Art.polyline(canvas, [o + Vector2(-16, -12) * s, o + Vector2(-21, 1) * s, o + Vector2(-4, 8) * s, o + Vector2(8, 5) * s], Color("#a35b3d", 0.55), 1.0 * s)
+	Art.line(canvas, o + Vector2(5, 2) * s, o + Vector2(29, 4) * s, Color(0.03, 0.04, 0.035, 0.96), 5.0 * s)
+	Art.line(canvas, o + Vector2(5, 2) * s, o + Vector2(29, 4) * s, Color(C_TECH_HI, 0.40), 1.6 * s)
+	Art.rrect(canvas, o + Vector2(28, 4) * s, 5.0 * s, 6.2 * s, 1.2 * s, Color(C_TECH_LO, 0.96), Color(C_FIRE, 0.5), 0.9 * s)
+	Art.circle(canvas, o + Vector2(31, 4) * s, 2.0 * s + flare * 0.5, Color(C_FIRE, 0.58 + flare * 0.25))
+	Art.poly(canvas, [o + Vector2(32, 4) * s, o + Vector2(42, 1.5) * s, o + Vector2(37, 5.5) * s, o + Vector2(43, 7.0) * s, o + Vector2(32, 6.0) * s], Color("#e6a160", 0.5 + flare * 0.18))
+	_unit_rim(canvas, [o + Vector2(-20, -15) * s, o + Vector2(-11, -8) * s, o + Vector2(-6, 9) * s], Color(1.0, 0.65, 0.38, 0.34), 1.2, s, 2.2)
+	_unit_rim(canvas, [o + Vector2(-8, -26) * s, o + Vector2(2, -29) * s, o + Vector2(8, -25) * s], Color(1.0, 0.78, 0.48, 0.28), 1.0, s)
+
+static func _h_teapot(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var base := o + Vector2(0, 6) * s
+	# 履带负重轮
+	Art.rrect(canvas, base + Vector2(0, 16) * s, 76.0 * s, 17.0 * s, 7.0 * s, Color(C_TECH_LO, 0.98), Color(0.035, 0.045, 0.04, 0.95), 1.5 * s)
+	for i in 6:
+		Art.circle(canvas, base + Vector2(-29.0 + float(i) * 11.6, 16.0) * s, 5.2 * s, Color("#303a38", 0.98))
+		Art.circle(canvas, base + Vector2(-29.0 + float(i) * 11.6, 16.0) * s, 2.0 * s, Color(C_TECH_HI, 0.32))
+	for i in 8:
+		Art.line(canvas, base + Vector2(-34.0 + float(i) * 9.0, 9.0) * s, base + Vector2(-31.0 + float(i) * 9.0, 23.0) * s, Color(0.12, 0.14, 0.13, 0.45), 1.0 * s)
+	# 车体：更轻、更低矮
+	Art.poly(canvas, [base + Vector2(-35, -3) * s, base + Vector2(-27, -12) * s, base + Vector2(24, -12) * s, base + Vector2(37, -2) * s, base + Vector2(34, 9) * s, base + Vector2(-33, 9) * s], Color("#4e5d55", 0.98))
+	Art.polyline(canvas, [base + Vector2(-35, -3) * s, base + Vector2(-27, -12) * s, base + Vector2(24, -12) * s, base + Vector2(37, -2) * s, base + Vector2(34, 9) * s, base + Vector2(-33, 9) * s], Color(0.035, 0.05, 0.045, 0.94), 1.7 * s, true)
+	Art.poly(canvas, [base + Vector2(-27, -12) * s, base + Vector2(24, -12) * s, base + Vector2(29, -6) * s, base + Vector2(-31, -6) * s], Color(C_TECH_HI, 0.26))
+	Art.line(canvas, base + Vector2(-31, 4) * s, base + Vector2(34, 4) * s, Color(0.04, 0.055, 0.05, 0.72), 1.2 * s)
+	for i in 3:
+		Art.line(canvas, base + Vector2(-8.0 + float(i) * 4.5, 7.0) * s, base + Vector2(-6.0 + float(i) * 4.5, 14.0) * s, Color(C_AMBER, 0.58), 1.4 * s)
+	# 圆形炮塔与上扬的曲射炮
+	Art.ellipse(canvas, base + Vector2(-4, -17) * s, 21.0 * s, 11.5 * s, Color("#3c4945", 0.99))
+	Art.ellipse(canvas, base + Vector2(-5, -19) * s, 17.0 * s, 8.0 * s, Color(C_TECH, 0.96))
+	Art.arc(canvas, base + Vector2(-4, -17) * s, 17.5 * s, PI, TAU, Color(C_TECH_HI, 0.35), 1.2 * s)
+	var pivot := base + Vector2(4, -22) * s
+	var dir := Vector2(0.45, -0.89).normalized()
+	var muzzle := pivot + dir * 50.0 * s
+	Art.line(canvas, pivot, muzzle, Color(0.035, 0.045, 0.04, 0.98), 9.0 * s)
+	Art.line(canvas, pivot, muzzle, Color("#64776f", 0.98), 6.2 * s)
+	Art.line(canvas, pivot + Vector2(-1.5, 0) * s, muzzle + Vector2(-1.5, 0) * s, Color(C_TECH_HI, 0.48), 1.5 * s)
+	for i in 3:
+		var t := 0.42 + float(i) * 0.19
+		var bp := pivot.lerp(muzzle, t)
+		Art.line(canvas, bp - Vector2(4, 2) * s, bp + Vector2(4, 2) * s, Color(C_BRASS, 0.48), 2.0 * s)
+	Art.rrect(canvas, muzzle + dir * 3.0 * s, 8.0 * s, 6.5 * s, 1.5 * s, Color(C_TECH_LO, 0.97), Color(C_AMBER, 0.45), 1.0 * s)
+	Art.circle(canvas, muzzle + dir * 8.0 * s, 2.2 * s, Color(C_AMBER, 0.45 + 0.1 * sin(time * 2.0)))
+	# 弹药架、观瞄仪与感测天线
+	Art.rrect(canvas, base + Vector2(-20, -5) * s, 14.0 * s, 4.2 * s, 1.2 * s, Color(C_TECH_LO, 0.94), Color(C_TECH_HI, 0.25), 0.7 * s)
+	for i in 3:
+		Art.ellipse(canvas, base + Vector2(-24.0 + float(i) * 4.0, -5.0) * s, 1.8 * s, 1.4 * s, Color(C_AMBER, 0.52))
+	Art.rrect(canvas, base + Vector2(9, -25) * s, 9.0 * s, 4.0 * s, 1.2 * s, Color(C_TECH_LO, 0.95), Color(C_TECH_HI, 0.32), 0.8 * s)
+	Art.circle(canvas, base + Vector2(12.5, -26.0) * s, 1.2 * s, Color(C_GLOW, 0.44))
+	Art.line(canvas, base + Vector2(-15, -22) * s, base + Vector2(-19, -39) * s, Color(C_TECH_HI, 0.75), 1.2 * s)
+	Art.circle(canvas, base + Vector2(-19.3, -39.5) * s, 1.3 * s, Color(C_GLOW, 0.52 + 0.2 * sin(time * 2.2)))
+	Art.line(canvas, base + Vector2(22, -13) * s, base + Vector2(28, -9) * s, Color(C_AMBER, 0.45), 1.2 * s)
+	_unit_rim(canvas, [base + Vector2(-27, -12) * s, base + Vector2(-7, -29) * s, base + Vector2(16, -25) * s], Color(1.0, 0.78, 0.48, 0.30), 1.2, s, 2.2)
+	_unit_rim(canvas, [base + Vector2(16, 6) * s, base + Vector2(35, 2) * s, base + Vector2(42, -15) * s], Color(0.72, 0.98, 0.92, 0.25), 1.1, s)
+
+static func _h_black_fox(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 深色披风与高领
+	Art.poly(canvas, [o + Vector2(-15, -9) * s, o + Vector2(-25, 10) * s, o + Vector2(-18, 32) * s, o + Vector2(-2, 29) * s, o + Vector2(6, 4) * s], Color("#101d1d", 0.93))
+	Art.poly(canvas, [o + Vector2(-15, -9) * s, o + Vector2(-22, 8) * s, o + Vector2(-10, 26) * s], Color("#1e3334", 0.65))
+	_h_legs(canvas, o, s, 7.0, 4.5)
+	_tech_pack(canvas, o, s, 12.0, 19.0)
+	_tech_torso(canvas, o, s, 0.98)
+	for sx in [-1.0, 1.0]:
+		Art.poly(canvas, [o + Vector2(sx * 12, -8) * s, o + Vector2(sx * 21, -4) * s, o + Vector2(sx * 19, 5) * s, o + Vector2(sx * 11, 2) * s], Color("#141f20", 0.97))
+		Art.polyline(canvas, [o + Vector2(sx * 12, -8) * s, o + Vector2(sx * 21, -4) * s, o + Vector2(sx * 19, 5) * s], Color(C_BRASS_HI, 0.36), 1.0 * s)
+		Art.circle(canvas, o + Vector2(sx * 19, -1) * s, 1.1 * s, Color("#f0b35e", 0.5))
+	# 披风内衬与腰带
+	Art.poly(canvas, [o + Vector2(-12, -2) * s, o + Vector2(-4, 4) * s, o + Vector2(-10, 18) * s, o + Vector2(-20, 14) * s], Color("#203d3d", 0.75))
+	Art.line(canvas, o + Vector2(-10, 8) * s, o + Vector2(10, 8) * s, Color(C_BRASS, 0.6), 1.8 * s)
+	Art.circle(canvas, o + Vector2(0, 8) * s, 1.6 * s, Color("#e9bd71", 0.7))
+	_arm(canvas, o + Vector2(-9, -3) * s, o + Vector2(-1, 5) * s, s, Color("#152224", 0.97), 4.2)
+	_arm(canvas, o + Vector2(10, -3) * s, o + Vector2(17, 1) * s, s, Color("#152224", 0.97), 4.2)
+	_tech_helmet(canvas, o + Vector2(0, -20) * s, s, Color("#f0b35e"), false, false)
+	# 黑狐耳状传感器与单眼瞄具
+	Art.poly(canvas, [o + Vector2(-6.5, -26) * s, o + Vector2(-13, -36) * s, o + Vector2(-2.5, -30) * s], Color("#111f1f", 0.97))
+	Art.poly(canvas, [o + Vector2(6.5, -26) * s, o + Vector2(13, -36) * s, o + Vector2(2.5, -30) * s], Color("#111f1f", 0.97))
+	Art.circle(canvas, o + Vector2(4.6, -20.5) * s, 1.6 * s, Color("#ffcf8a", 0.7 + 0.18 * sin(time * 3.0)))
+	# 反器材步枪
+	_tech_rifle(canvas, o + Vector2(-4, 1) * s, Vector2(1, -0.10), s, 39.0, true)
+	Art.rrect(canvas, o + Vector2(19, -9.0) * s, 12.0 * s, 3.0 * s, 0.8 * s, Color("#0b1616", 0.95), Color(C_BRASS_HI, 0.3), 0.8 * s)
+	Art.circle(canvas, o + Vector2(25, -10.0) * s, 1.3 * s, Color(C_GLOW, 0.5))
+	Art.line(canvas, o + Vector2(33, -1.4) * s, o + Vector2(44, -2.4) * s, Color("#d5b377", 0.46), 1.6 * s)
+	Art.line(canvas, o + Vector2(35, -3.0) * s, o + Vector2(42, 0.4) * s, Color(C_BRASS, 0.3), 1.0 * s)
+	_unit_rim(canvas, [o + Vector2(-20, -10) * s, o + Vector2(-9, -27) * s, o + Vector2(6, -29) * s], Color(1.0, 0.78, 0.46, 0.30), 1.1, s, 2.0)
+	_unit_rim(canvas, [o + Vector2(-24, 12) * s, o + Vector2(-18, 29) * s], Color(0.58, 0.92, 0.88, 0.22), 1.0, s)
+
+static func _h_titan(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 泰坦：轨道投放的重型双足作战机体
+	for sx in [-1.0, 1.0]:
+		var hip := o + Vector2(sx * 13.0, -2.0) * s
+		var knee := o + Vector2(sx * 18.0, 13.0) * s
+		var foot := o + Vector2(sx * 21.0, 29.0) * s
+		Art.line(canvas, hip, knee, Color(0.035, 0.05, 0.045, 0.97), 12.0 * s)
+		Art.line(canvas, hip, knee, Color("#4e605a", 0.98), 8.4 * s)
+		Art.line(canvas, knee, foot, Color(0.035, 0.05, 0.045, 0.97), 10.0 * s)
+		Art.line(canvas, knee, foot, Color("#46544f", 0.98), 6.6 * s)
+		Art.circle(canvas, knee, 7.2 * s, Color("#263632", 0.98))
+		Art.circle(canvas, knee, 3.6 * s, Color("#8c9c8c", 0.45))
+		Art.arc(canvas, knee, 8.4 * s, -1.6, 0.6, Color(C_GLOW, 0.30), 1.2 * s)
+		Art.rrect(canvas, foot + Vector2(sx * 3.0, 1.0) * s, 25.0 * s, 10.0 * s, 2.4 * s, Color("#202e2a", 0.98), Color("#596a60", 0.45), 1.1 * s)
+		for i in 2:
+			Art.circle(canvas, foot + Vector2(sx * (5.0 + i * 5.0), 2.0) * s, 2.0 * s, Color(C_TECH_HI, 0.28))
+	# 背部散热架
+	Art.rrect(canvas, o + Vector2(0, -45) * s, 30.0 * s, 16.0 * s, 3.0 * s, Color("#243734", 0.97), Color(C_TECH_HI, 0.3), 1.0 * s)
+	for i in 4:
+		Art.line(canvas, o + Vector2(-11.0 + float(i) * 7.5, -51.0) * s, o + Vector2(-14.0 + float(i) * 7.5, -38.0) * s, Color(C_TECH_HI, 0.35), 1.4 * s)
+	# 躯干与核心
+	var chest := [o + Vector2(-26, -24) * s, o + Vector2(-17, -35) * s, o + Vector2(17, -35) * s, o + Vector2(27, -24) * s, o + Vector2(22, -2) * s, o + Vector2(9, 6) * s, o + Vector2(-10, 6) * s, o + Vector2(-24, -2) * s]
+	Art.poly(canvas, chest, Color("#344843", 0.99))
+	_armor_grad(canvas, chest, Color(0.62, 0.78, 0.72, 0.26), Color(0.02, 0.05, 0.045, 0.42))
+	Art.polyline(canvas, chest, Color(0.025, 0.04, 0.035, 0.96), 1.8 * s, true)
+	Art.poly(canvas, [o + Vector2(-21, -28) * s, o + Vector2(-9, -33) * s, o + Vector2(-5, -4) * s, o + Vector2(-19, -4) * s], Color(C_TECH_HI, 0.13))
+	Art.ellipse(canvas, o + Vector2(0, -16) * s, 10.0 * s, 9.0 * s, Color("#0a1614", 0.98), 0.0)
+	Art.circle(canvas, o + Vector2(0, -16) * s, 6.4 * s + sin(time * 2.0) * 0.4, Color(C_AMBER, 0.34 + 0.10 * sin(time * 3.0)))
+	Art.circle(canvas, o + Vector2(0, -16) * s, 3.0 * s, Color("#ffe3a9", 0.84))
+	Art.ring(canvas, o + Vector2(0, -16) * s, 12.0 * s, Color(C_GLOW, 0.22), 1.2 * s)
+	Art.line(canvas, o + Vector2(-20, -3) * s, o + Vector2(20, -3) * s, Color(0.03, 0.05, 0.045, 0.82), 1.6 * s)
+	for i in 3:
+		Art.line(canvas, o + Vector2(-9.0 + float(i) * 8.0, 0.0) * s, o + Vector2(-9.0 + float(i) * 8.0, 5.0) * s, Color(C_AMBER, 0.34), 1.1 * s)
+	# 肩甲
+	for sx in [-1.0, 1.0]:
+		var pad := [o + Vector2(sx * 17, -35) * s, o + Vector2(sx * 33, -31) * s, o + Vector2(sx * 38, -16) * s, o + Vector2(sx * 28, -7) * s, o + Vector2(sx * 15, -14) * s]
+		Art.poly(canvas, pad, Color("#3d514b", 0.99))
+		Art.polyline(canvas, pad, Color(0.025, 0.04, 0.035, 0.95), 1.5 * s, true)
+		Art.line(canvas, o + Vector2(sx * 20, -33) * s, o + Vector2(sx * 32, -30) * s, Color(C_TECH_HI, 0.42), 1.4 * s)
+		Art.circle(canvas, o + Vector2(sx * 31, -16) * s, 2.6 * s, Color(C_GLOW, 0.36 + 0.12 * sin(time * 2.4)))
+	# 左臂与防御盾
+	Art.line(canvas, o + Vector2(-30, -23) * s, o + Vector2(-43, 2) * s, Color(0.03, 0.05, 0.045, 0.97), 8.0 * s)
+	Art.line(canvas, o + Vector2(-30, -23) * s, o + Vector2(-43, 2) * s, Color("#40534d", 0.98), 5.4 * s)
+	var shield := [o + Vector2(-54, -12) * s, o + Vector2(-42, -19) * s, o + Vector2(-33, -9) * s, o + Vector2(-37, 14) * s, o + Vector2(-48, 20) * s, o + Vector2(-58, 9) * s]
+	Art.poly(canvas, shield, Color("#233731", 0.97))
+	Art.polyline(canvas, shield, Color(C_TECH_HI, 0.45), 1.5 * s, true)
+	Art.line(canvas, o + Vector2(-51, -11) * s, o + Vector2(-43, 11) * s, Color(C_GLOW, 0.33), 1.2 * s)
+	Art.circle(canvas, o + Vector2(-46, 1) * s, 3.6 * s, Color(C_AMBER, 0.42 + 0.1 * sin(time * 2.0)))
+	# 右臂与泰坦轨道炮
+	Art.line(canvas, o + Vector2(29, -23) * s, o + Vector2(40, -6) * s, Color(0.03, 0.05, 0.045, 0.97), 8.8 * s)
+	Art.line(canvas, o + Vector2(29, -23) * s, o + Vector2(40, -6) * s, Color("#40534d", 0.98), 5.6 * s)
+	Art.line(canvas, o + Vector2(35, -9) * s, o + Vector2(58, -1) * s, Color(0.03, 0.045, 0.04, 0.98), 8.8 * s)
+	Art.line(canvas, o + Vector2(35, -9) * s, o + Vector2(58, -1) * s, Color("#5b6e67", 0.98), 6.0 * s)
+	Art.line(canvas, o + Vector2(37, -11) * s, o + Vector2(57, -3.5) * s, Color(C_TECH_HI, 0.45), 1.5 * s)
+	Art.rrect(canvas, o + Vector2(58, -1) * s, 8.0 * s, 7.0 * s, 1.6 * s, Color(C_TECH_LO, 0.98), Color(C_AMBER, 0.42), 1.0 * s)
+	Art.circle(canvas, o + Vector2(63, -1) * s, 2.4 * s, Color(C_AMBER, 0.4 + 0.12 * sin(time * 2.4)))
+	# 头部、散热口与轨道信标
+	Art.rrect(canvas, o + Vector2(0, -46) * s, 15.0 * s, 11.0 * s, 2.5 * s, Color("#2e423d", 0.98), Color(0.03, 0.05, 0.045, 0.95), 1.2 * s)
+	Art.rrect(canvas, o + Vector2(0, -46) * s, 10.0 * s, 2.8 * s, 1.0 * s, Color(C_GLOW, 0.54 + 0.18 * sin(time * 3.0)))
+	Art.ellipse(canvas, o + Vector2(0, -50) * s, 5.2 * s, 2.6 * s, Color("#1d2e2a", 0.96))
+	Art.line(canvas, o + Vector2(-6, -50) * s, o + Vector2(-10, -61) * s, Color(C_TECH_HI, 0.7), 1.1 * s)
+	Art.circle(canvas, o + Vector2(-10.2, -61.8) * s, 1.5 * s, Color(C_GLOW, 0.56 + 0.2 * sin(time * 2.6)))
+	for i in 2:
+		Art.arc(canvas, o + Vector2(0, -20) * s, 30.0 + float(i) * 5.0, -2.6, -0.55, Color(C_GLOW, 0.14 - float(i) * 0.03), 1.2 * s)
+	for i in 4:
+		var t := fposmod(time * 0.08 + float(i) * 0.25, 1.0)
+		Art.circle(canvas, o + Vector2(-26.0 + float(i) * 17.0, -34.0 - t * 10.0) * s, 1.2 * s, Color(1.0, 0.81, 0.5, 0.26 * (1.0 - t)))
+	_unit_rim(canvas, [o + Vector2(-25, -25) * s, o + Vector2(-17, -37) * s, o + Vector2(16, -37) * s], Color(0.62, 0.95, 0.88, 0.33), 1.4, s, 2.4)
+	_unit_rim(canvas, [o + Vector2(-38, 6) * s, o + Vector2(-32, 24) * s], Color(1.0, 0.76, 0.45, 0.28), 1.1, s, 2.0)
+
+# ---------------------------------------------------------------------------
+# v0.7 单位：星辉议会高等兵种与可建造 BOSS
+# ---------------------------------------------------------------------------
+
+static func _e_necromancer(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var top := o + Vector2(-23, -30) * s + Vector2(0, sin(time * 1.3) * 1.3) * s
+	# 枯木法杖与亡魂灯
+	Art.line(canvas, o + Vector2(-20, 29) * s, top, Color("#3c3028", 0.97), 2.8 * s)
+	Art.line(canvas, o + Vector2(-20.6, 29) * s, top + Vector2(-0.2, 0), Color("#7c6950", 0.35), 1.0 * s)
+	Art.arc(canvas, top + Vector2(0, -9) * s, 7.0 * s, -2.9, 0.4, Color("#85745b", 0.85), 1.9 * s)
+	Art.circle(canvas, top + Vector2(0, -9) * s, 5.0 * s + sin(time * 2.0) * 0.5, Color("#8ccf91", 0.30))
+	Art.circle(canvas, top + Vector2(0, -9) * s, 2.4 * s, Color("#c9efc1", 0.82))
+	Art.arc(canvas, top + Vector2(0, -9) * s, 2.8 * s, 0.2, 2.8, Color("#5b8d60", 0.82), 1.2 * s)
+	_e_robe(canvas, o, s, Color("#3b3146"), Color("#1e1826"), Color("#a39373"))
+	_arm(canvas, o + Vector2(-9, -2) * s, o + Vector2(-19, 5) * s, s, Color("#30283a", 0.95), 3.7)
+	_arm(canvas, o + Vector2(9, -2) * s, o + Vector2(18, -5) * s, s, Color("#30283a", 0.95), 3.7)
+	# 兜帽与枯瘦面容
+	Art.poly(canvas, [o + Vector2(-12, -17) * s, o + Vector2(0, -35) * s, o + Vector2(12, -17) * s, o + Vector2(8, -10) * s, o + Vector2(-8, -10) * s], Color("#211c2c", 0.98))
+	_e_face(canvas, o + Vector2(0, -18) * s, s)
+	Art.poly(canvas, [o + Vector2(-8, -25) * s, o + Vector2(0, -35) * s, o + Vector2(8, -25) * s], Color("#18131f", 0.92))
+	for sx in [-1.0, 1.0]:
+		Art.circle(canvas, o + Vector2(sx * 2.6, -18) * s, 0.9 * s, Color("#bdf2c4", 0.7 + 0.2 * sin(time * 3.0 + sx)))
+	Art.poly(canvas, [o + Vector2(-4, -12.0) * s, o + Vector2(0, -9.0) * s, o + Vector2(4, -12.0) * s, o + Vector2(0, -6.0) * s], Color("#c8c1af", 0.72))
+	# 漂浮的骨片与魂火
+	for i in 3:
+		var ang := time * 0.5 + float(i) * 2.1
+		var bp := o + Vector2(cos(ang) * 23.0, -4.0 + sin(ang * 1.3) * 13.0) * s
+		Art.rrect(canvas, bp, 3.2 * s, 7.6 * s, 1.2 * s, Color("#c3bba8", 0.6))
+		Art.circle(canvas, bp + Vector2(0, -5) * s, 1.3 * s, Color("#a5e5a8", 0.5))
+	for i in 2:
+		var t := fposmod(time * 0.22 + float(i) * 0.4, 1.0)
+		Art.circle(canvas, o + Vector2(-18.0 + t * 15.0, 5.0 - t * 30.0) * s, 1.5 * s, Color("#9fe0a2", 0.28 * (1.0 - t)))
+	_unit_rim(canvas, [o + Vector2(-10, -22) * s, o + Vector2(0, -37) * s, o + Vector2(11, -22) * s], Color(0.64, 0.92, 0.7, 0.30), 1.1, s, 2.0)
+
+static func _e_skeleton(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var bone := Color("#c4bca9")
+	var bone_lo := Color("#8c8574")
+	var dark := Color("#262d28")
+	# 破碎的裹布与腿骨
+	for sx in [-1.0, 1.0]:
+		Art.line(canvas, o + Vector2(sx * 4.0, 7.0) * s, o + Vector2(sx * 6.4, 22.0) * s, bone_lo, 2.4 * s)
+		Art.line(canvas, o + Vector2(sx * 6.4, 22.0) * s, o + Vector2(sx * 7.2, 30.0) * s, bone, 2.2 * s)
+		Art.line(canvas, o + Vector2(sx * 4.6, 30.0) * s, o + Vector2(sx * 10.0, 30.0) * s, bone_lo, 2.0 * s)
+		Art.poly(canvas, [o + Vector2(sx * 6, -4) * s, o + Vector2(sx * 12, 8) * s, o + Vector2(sx * 8, 15) * s, o + Vector2(sx * 3, 5) * s, o + Vector2(sx * 2, -6) * s], Color("#3e463d", 0.72))
+	# 骨盆、脊柱与肋骨
+	Art.ellipse(canvas, o + Vector2(0, 7) * s, 6.0 * s, 3.2 * s, bone_lo, 0.0)
+	for i in 3:
+		Art.ellipse(canvas, o + Vector2(0, 0.0 + float(i) * 5.0) * s, 4.5 * s, 2.8 * s, Color(bone, 0.72), 0.0)
+	for i in 4:
+		var y := -8.0 + float(i) * 4.2
+		Art.arc(canvas, o + Vector2(0, y) * s, 8.5 * s, -0.15, PI + 0.15, Color(bone, 0.72 - float(i) * 0.06), 1.5 * s)
+		Art.line(canvas, o + Vector2(0, -9 + float(i) * 4.2) * s, o + Vector2(0, 6) * s, Color(bone_lo, 0.8), 1.0 * s)
+	# 肩臂与锈剑
+	Art.line(canvas, o + Vector2(-20, -7) * s, o + Vector2(-28, 7) * s, bone_lo, 2.4 * s)
+	Art.line(canvas, o + Vector2(-28, 7) * s, o + Vector2(-24, 17) * s, bone, 2.0 * s)
+	Art.arc(canvas, o + Vector2(-30, 14) * s, 4.4 * s, -0.8, 1.2, Color("#d6d2c2", 0.8), 1.2 * s)
+	Art.line(canvas, o + Vector2(21, -6) * s, o + Vector2(26, 8) * s, bone, 2.3 * s)
+	Art.line(canvas, o + Vector2(26, 8) * s, o + Vector2(37, -11) * s, Color("#707266", 0.92), 2.6 * s)
+	Art.line(canvas, o + Vector2(27, 10) * s, o + Vector2(31, 11) * s, Color("#a98d5d", 0.88), 2.0 * s)
+	Art.line(canvas, o + Vector2(37, -11) * s, o + Vector2(42, -17) * s, Color("#b6b5a5", 0.6), 1.2 * s)
+	# 头骨、眼窝与破损头盔
+	Art.circle(canvas, o + Vector2(0, -23) * s, 7.6 * s, Color("#8e8676", 0.96))
+	Art.ellipse(canvas, o + Vector2(0, -25) * s, 6.7 * s, 6.0 * s, bone, 0.0)
+	Art.ellipse(canvas, o + Vector2(-2.7, -24.5) * s, 2.1 * s, 2.4 * s, Color("#101512", 0.94), 0.0)
+	Art.ellipse(canvas, o + Vector2(2.8, -24.5) * s, 2.1 * s, 2.4 * s, Color("#101512", 0.94), 0.0)
+	Art.circle(canvas, o + Vector2(-2.5, -24.5) * s, 0.65 * s, Color("#9be7a7", 0.68 + 0.2 * sin(time * 3.0)))
+	Art.circle(canvas, o + Vector2(2.8, -24.5) * s, 0.65 * s, Color("#9be7a7", 0.68 + 0.2 * sin(time * 3.0 + 0.7)))
+	Art.poly(canvas, [o + Vector2(-2.5, -20.0) * s, o + Vector2(0, -18.2) * s, o + Vector2(2.4, -20.0) * s, o + Vector2(0, -21.0) * s], Color("#3f3b34", 0.85))
+	for i in 3:
+		Art.line(canvas, o + Vector2(-3.6 + float(i) * 3.6, -16.4) * s, o + Vector2(-3.2 + float(i) * 3.6, -13.8) * s, Color("#242b27", 0.75), 0.9 * s)
+	Art.poly(canvas, [o + Vector2(-8, -28) * s, o + Vector2(-3, -34) * s, o + Vector2(4, -33) * s, o + Vector2(8, -28) * s, o + Vector2(2, -29) * s, o + Vector2(-4, -29) * s], Color("#4c554c", 0.78))
+	Art.line(canvas, o + Vector2(-1.5, -34.0) * s, o + Vector2(0.5, -38.0) * s, Color("#7d8b73", 0.55), 1.1 * s)
+	_unit_rim(canvas, [o + Vector2(-8, -30) * s, o + Vector2(0, -37) * s, o + Vector2(9, -29) * s], Color(0.76, 0.95, 0.8, 0.26), 1.0, s, 1.6)
+
+static func _e_chaos_mage(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var bob := sin(time * 1.8) * 2.0
+	# 法杖与火球
+	var top := o + Vector2(25, -26 + bob) * s
+	Art.line(canvas, o + Vector2(22, 29) * s, top, Color("#382c26", 0.98), 2.8 * s)
+	Art.arc(canvas, top + Vector2(0, -8) * s, 7.2 * s, -2.8, 0.4, Color("#7f6b50", 0.8), 1.7 * s)
+	for i in 2:
+		Art.circle(canvas, top + Vector2(0, -8) * s, (6.0 + float(i) * 3.0) * s, Color(C_FIRE, 0.18 - float(i) * 0.05))
+	Art.circle(canvas, top + Vector2(0, -8) * s, 4.3 * s + sin(time * 3.0) * 0.6, Color(C_FIRE, 0.5))
+	Art.circle(canvas, top + Vector2(0, -8) * s, 2.2 * s, Color("#ffd8a0", 0.86))
+	# 火焰纹章长袍
+	_e_robe(canvas, o, s, Color("#4a2f32"), Color("#251b22"), Color("#b18a64"))
+	_arm(canvas, o + Vector2(-9, -2) * s, o + Vector2(-18, 8) * s, s, Color("#3c252b", 0.95), 3.8)
+	_arm(canvas, o + Vector2(9, -2) * s, o + Vector2(19, -5) * s, s, Color("#3c252b", 0.95), 3.8)
+	# 兜帽与尖角
+	Art.poly(canvas, [o + Vector2(-12, -17) * s, o + Vector2(0, -35) * s, o + Vector2(13, -17) * s, o + Vector2(8, -10) * s, o + Vector2(-8, -10) * s], Color("#221a22", 0.98))
+	_e_face(canvas, o + Vector2(0, -18) * s, s)
+	for sx in [-1.0, 1.0]:
+		Art.line(canvas, o + Vector2(sx * 7, -27) * s, o + Vector2(sx * 15, -38) * s, Color("#5e4038", 0.95), 2.8 * s)
+		Art.line(canvas, o + Vector2(sx * 12, -35) * s, o + Vector2(sx * 18, -34) * s, Color("#87654c", 0.85), 1.6 * s)
+		Art.circle(canvas, o + Vector2(sx * 3.0, -18) * s, 0.9 * s, Color("#ffd29a", 0.65 + 0.2 * sin(time * 3.0 + sx)))
+	Art.poly(canvas, [o + Vector2(-4, -13) * s, o + Vector2(0, -10) * s, o + Vector2(4, -13) * s, o + Vector2(0, -7) * s], Color("#c98f5c", 0.74))
+	# 环绕火屑与熔火之环
+	for i in 4:
+		var t := fposmod(time * 0.22 + float(i) * 0.25, 1.0)
+		Art.circle(canvas, o + Vector2(-20.0 + float(i) * 12.0 + sin(t * 6.0) * 8.0, -30.0 + t * 48.0) * s, 1.3 * s, Color("#ffb56e", 0.30 * (1.0 - t)))
+	Art.arc(canvas, o + Vector2(0, 2) * s, 28.0 * s, 0.1, 1.8, Color("#e89258", 0.28), 1.5 * s)
+	_unit_rim(canvas, [o + Vector2(-10, -22) * s, o + Vector2(0, -37) * s, o + Vector2(11, -22) * s], Color(1.0, 0.67, 0.4, 0.34), 1.1, s, 2.0)
+
+static func _e_astral_marksman(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 星界长弓
+	var bow_c := o + Vector2(22, -5) * s
+	Art.arc(canvas, bow_c, 26.0 * s, -1.4, 1.4, Color("#8fae9a", 0.8), 2.2 * s)
+	Art.arc(canvas, bow_c, 28.0 * s, -1.2, 1.1, Color(C_MAGIC, 0.26), 1.1 * s)
+	Art.line(canvas, bow_c + Vector2(-2.5, -26) * s, bow_c + Vector2(-2.5, 26) * s, Color("#d5d2bc", 0.45), 0.8 * s)
+	Art.line(canvas, o + Vector2(7, -2) * s, bow_c + Vector2(-10, 0) * s, Color("#d7dfc0", 0.72), 1.1 * s)
+	Art.poly(canvas, [bow_c + Vector2(-12, 0) * s, bow_c + Vector2(21, -1.4) * s, bow_c + Vector2(23, 0) * s, bow_c + Vector2(21, 1.4) * s], Color(C_GLOW, 0.55))
+	# 长袍、箭袋与披肩
+	_e_robe(canvas, o, s, Color("#35493a"), Color("#1d2a21"), Color("#b9aa7f"))
+	_arm(canvas, o + Vector2(-9, -2) * s, o + Vector2(-4, 7) * s, s, Color("#2d3e31", 0.95), 3.7)
+	_arm(canvas, o + Vector2(10, -3) * s, o + Vector2(14, 1) * s, s, Color("#2d3e31", 0.95), 3.7)
+	Art.poly(canvas, [o + Vector2(-18, 0) * s, o + Vector2(-14, -16) * s, o + Vector2(-5, -12) * s, o + Vector2(-1, 12) * s, o + Vector2(-10, 23) * s], Color("#26382c", 0.9))
+	for i in 3:
+		Art.line(canvas, o + Vector2(-17.0 + float(i) * 3.5, -15) * s, o + Vector2(-20.0 + float(i) * 3.5, -30) * s, Color("#c1b88f", 0.6), 1.3 * s)
+		Art.circle(canvas, o + Vector2(-20.0 + float(i) * 3.5, -31.0) * s, 1.2 * s, Color("#d8d3b8", 0.45))
+	# 兜帽与星纹
+	Art.poly(canvas, [o + Vector2(-11, -17) * s, o + Vector2(0, -34) * s, o + Vector2(11, -17) * s, o + Vector2(7, -10) * s, o + Vector2(-8, -10) * s], Color("#1f2d25", 0.98))
+	_e_face(canvas, o + Vector2(0, -18) * s, s)
+	Art.poly(canvas, [o + Vector2(-3, -28) * s, o + Vector2(0, -35) * s, o + Vector2(4, -28) * s, o + Vector2(0, -24) * s], Color(C_MAGIC, 0.28))
+	Art.circle(canvas, o + Vector2(0, -30.5) * s, 1.3 * s, Color("#e3f6df", 0.75))
+	for sx in [-1.0, 1.0]:
+		Art.circle(canvas, o + Vector2(sx * 2.5, -18.5) * s, 0.8 * s, Color("#d6f0cf", 0.6))
+	for i in 3:
+		var a := time * 0.6 + float(i) * 1.7
+		Art.circle(canvas, bow_c + Vector2(cos(a) * 17.0, -4.0 + sin(a) * 17.0) * s, 1.2 * s, Color("#c5f2cf", 0.42))
+	_unit_rim(canvas, [o + Vector2(-10, -22) * s, o + Vector2(0, -36) * s, o + Vector2(10, -22) * s], Color(0.62, 0.96, 0.78, 0.32), 1.1, s, 2.0)
+
+static func _e_thunder_mage(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var top := o + Vector2(-23, -29) * s + Vector2(sin(time * 1.5) * 1.0, 0) * s
+	# 引雷长杖
+	Art.line(canvas, o + Vector2(-20, 29) * s, top, Color("#2b3537", 0.97), 2.8 * s)
+	Art.line(canvas, o + Vector2(-20.6, 29) * s, top + Vector2(-0.2, 0), Color("#a9bdbb", 0.32), 1.0 * s)
+	for i in 3:
+		Art.arc(canvas, top + Vector2(0, -8) * s, (5.0 + float(i) * 3.3) * s, -1.2, 1.2, Color("#9fd5ec", 0.5 - float(i) * 0.1), 1.1 * s)
+	Art.poly(canvas, [top + Vector2(0, -19) * s, top + Vector2(4, -8) * s, top + Vector2(0, -1) * s, top + Vector2(-4, -8) * s], Color("#bfe4ef", 0.72))
+	Art.circle(canvas, top + Vector2(0, -8) * s, 3.2 * s + sin(time * 4.0) * 0.4, Color("#a8dff1", 0.4))
+	Art.circle(canvas, top + Vector2(0, -8) * s, 1.4 * s, Color("#f2fcff", 0.9))
+	# 蓝灰长袍与浮空金属环
+	_e_robe(canvas, o, s, Color("#304453"), Color("#1c2933"), Color("#a2b6b9"))
+	_arm(canvas, o + Vector2(-9, -2) * s, o + Vector2(-18, 6) * s, s, Color("#273743", 0.95), 3.8)
+	_arm(canvas, o + Vector2(9, -2) * s, o + Vector2(18, -5) * s, s, Color("#273743", 0.95), 3.8)
+	for i in 2:
+		var ry := -2.0 + float(i) * 15.0
+		Art.ellipse(canvas, o + Vector2(0, ry) * s, 29.0 * s, 7.0 * s, Color("#7eb7cb", 0.13 + float(i) * 0.04), 0.0)
+	Art.poly(canvas, [o + Vector2(-12, -17) * s, o + Vector2(0, -35) * s, o + Vector2(12, -17) * s, o + Vector2(8, -10) * s, o + Vector2(-8, -10) * s], Color("#1b2a35", 0.98))
+	_e_face(canvas, o + Vector2(0, -18) * s, s)
+	for sx in [-1.0, 1.0]:
+		Art.line(canvas, o + Vector2(sx * 7, -27) * s, o + Vector2(sx * 13, -34) * s, Color("#8ea8ad", 0.65), 1.3 * s)
+		Art.circle(canvas, o + Vector2(sx * 2.6, -18.5) * s, 0.85 * s, Color("#b4e8fb", 0.8))
+	# 电弧
+	for i in 4:
+		var a1 := time * 2.0 + float(i) * 1.7
+		var p1 := o + Vector2(cos(a1) * 26.0, -6.0 + sin(a1 * 1.4) * 18.0) * s
+		Art.polyline(canvas, [top + Vector2(0, -8) * s, p1 + Vector2(sin(a1 * 3.0) * 5.0, -5.0) * s, p1], Color("#b9e7f5", 0.45), 1.0 * s)
+		Art.circle(canvas, p1, 1.4 * s, Color("#eafcff", 0.5))
+	for i in 3:
+		Art.circle(canvas, o + Vector2(-18.0 + float(i) * 8.0, -30.0 - sin(time * 1.8 + i) * 2.0) * s, 1.8 * s, Color("#8fd5ef", 0.7))
+	_unit_rim(canvas, [o + Vector2(-8, -10) * s, o + Vector2(0, -37) * s, o + Vector2(10, -12) * s], Color(0.62, 0.9, 1.0, 0.36), 1.1, s, 2.0)
+
+static func _e_moonsteel_guard(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 厚重的月钢铠甲
+	# 腿甲与战靴
+	for sx in [-1.0, 1.0]:
+		Art.line(canvas, o + Vector2(sx * 10, 8) * s, o + Vector2(sx * 14, 28) * s, Color("#3c4b49", 0.96), 8.4 * s)
+		Art.line(canvas, o + Vector2(sx * 10, 8) * s, o + Vector2(sx * 14, 28) * s, Color("#73827b", 0.92), 5.6 * s)
+		Art.rrect(canvas, o + Vector2(sx * 15, 30) * s, 13.0 * s, 5.4 * s, 1.6 * s, Color("#2d3b38", 0.97), Color("#9fae9f", 0.4), 0.9 * s)
+		Art.circle(canvas, o + Vector2(sx * 14, 15) * s, 4.2 * s, Color("#50645e", 0.95))
+		Art.circle(canvas, o + Vector2(sx * 14, 15) * s, 2.0 * s, Color("#a2b7a7", 0.55))
+	# 躯干与大肩甲
+	Art.poly(canvas, [o + Vector2(-19, -17) * s, o + Vector2(18, -18) * s, o + Vector2(21, 2) * s, o + Vector2(11, 13) * s, o + Vector2(-12, 13) * s, o + Vector2(-22, 2) * s], Color("#40534e", 0.98))
+	_armor_grad(canvas, [o + Vector2(-19, -17) * s, o + Vector2(18, -18) * s, o + Vector2(21, 2) * s, o + Vector2(11, 13) * s, o + Vector2(-12, 13) * s, o + Vector2(-22, 2) * s], Color(0.74, 0.84, 0.78, 0.26), Color(0.02, 0.04, 0.035, 0.42))
+	Art.polyline(canvas, [o + Vector2(-19, -17) * s, o + Vector2(18, -18) * s, o + Vector2(21, 2) * s, o + Vector2(11, 13) * s, o + Vector2(-12, 13) * s, o + Vector2(-22, 2) * s], Color(0.025, 0.04, 0.04, 0.95), 1.6 * s, true)
+	for sx in [-1.0, 1.0]:
+		Art.poly(canvas, [o + Vector2(sx * 12, -18) * s, o + Vector2(sx * 28, -12) * s, o + Vector2(sx * 28, 4) * s, o + Vector2(sx * 13, 6) * s], Color("#566b64", 0.97))
+		Art.polyline(canvas, [o + Vector2(sx * 12, -18) * s, o + Vector2(sx * 28, -12) * s, o + Vector2(sx * 28, 4) * s, o + Vector2(sx * 13, 6) * s], Color(C_BRASS_HI, 0.35), 1.2 * s, true)
+		Art.circle(canvas, o + Vector2(sx * 21, -6) * s, 2.8 * s, Color(C_BRASS, 0.5))
+		Art.circle(canvas, o + Vector2(sx * 21, -6) * s, 1.2 * s, Color(C_MAGIC, 0.45))
+		Art.rrect(canvas, o + Vector2(sx * 13, 13) * s, 8.0 * s, 11.0 * s, 2.0 * s, Color("#2f403b", 0.95), Color("#859587", 0.35), 0.8 * s)
+	Art.arc(canvas, o + Vector2(0, -15) * s, 13.0 * s, 0.2, PI - 0.2, Color("#b39a6c", 0.42), 1.4 * s)
+	Art.circle(canvas, o + Vector2(0, -2) * s, 2.6 * s, Color("#e0c785", 0.68))
+	# 头盔与精灵面容
+	_e_face(canvas, o + Vector2(0, -27) * s, s)
+	Art.poly(canvas, [o + Vector2(-11, -22) * s, o + Vector2(-7, -31) * s, o + Vector2(0, -35) * s, o + Vector2(8, -31) * s, o + Vector2(11, -21) * s, o + Vector2(6, -27) * s, o + Vector2(0, -30) * s, o + Vector2(-6, -27) * s], Color("#4c605a", 0.95))
+	Art.line(canvas, o + Vector2(0, -35) * s, o + Vector2(0, -40) * s, Color(C_BRASS, 0.6), 1.6 * s)
+	Art.circle(canvas, o + Vector2(0, -41) * s, 2.0 * s, Color(C_MAGIC, 0.55))
+	# 左手月钢塔盾
+	var sc := o + Vector2(-33, 2) * s
+	var sh := Art.shield_shape(sc, 26.0 * s, 42.0 * s)
+	Art.poly(canvas, sh, Color("#3a4b47"))
+	Art.poly(canvas, Art.shield_shape(sc, 19.0 * s, 32.0 * s), Color("#516c63", 0.78))
+	Art.polyline(canvas, sh, Color("#b0bfae", 0.72), 2.2 * s, true)
+	Art.arc(canvas, sc + Vector2(0, -2) * s, 14.0 * s, -2.1, -0.8, Color(C_BRASS_HI, 0.7), 2.4 * s)
+	Art.circle(canvas, sc + Vector2(0, -1) * s, 4.0 * s, Color(C_BRASS, 0.65))
+	Art.circle(canvas, sc + Vector2(0, -1) * s, 1.8 * s, Color(C_GLOW, 0.55))
+	# 右手月钢长剑
+	Art.line(canvas, o + Vector2(29, -1) * s, o + Vector2(48, -18) * s, Color("#b8c5b8", 0.95), 3.4 * s)
+	Art.line(canvas, o + Vector2(26, 4) * s, o + Vector2(33, 4) * s, Color(C_BRASS, 0.75), 2.0 * s)
+	Art.poly(canvas, [o + Vector2(48, -18) * s, o + Vector2(57, -27) * s, o + Vector2(51, -42) * s, o + Vector2(50, -27) * s], Color("#c9d3c1", 0.85))
+	_unit_rim(canvas, [o + Vector2(-18, -19) * s, o + Vector2(0, -36) * s, o + Vector2(19, -20) * s], Color(0.7, 0.9, 0.78, 0.28), 1.3, s, 2.2)
+
+static func _e_astral_rider(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 星界角鹿与骑手
+	var b := o + Vector2(0, 9) * s
+	# 鹿身
+	Art.ellipse(canvas, b + Vector2(0, 0) * s, 31.0 * s, 13.0 * s, Color("#3a4f4c", 0.95), 0.0)
+	Art.ellipse(canvas, b + Vector2(-2, -5) * s, 25.0 * s, 7.0 * s, Color("#59736b", 0.68), 0.0)
+	for sx in [-1.0, 1.0]:
+		Art.line(canvas, b + Vector2(sx * 18.0, 5.0) * s, b + Vector2(sx * 24.0, 20.0) * s, Color("#40554e", 0.95), 4.4 * s)
+		Art.line(canvas, b + Vector2(sx * 24.0, 20.0) * s, b + Vector2(sx * 28.0, 31.0) * s, Color("#4a6259", 0.95), 3.6 * s)
+		Art.line(canvas, b + Vector2(sx * 10.0, 8.0) * s, b + Vector2(sx * 14.0, 23.0) * s, Color("#344a44", 0.92), 4.0 * s)
+		Art.line(canvas, b + Vector2(sx * 14.0, 23.0) * s, b + Vector2(sx * 18.0, 31.0) * s, Color("#334842", 0.92), 3.2 * s)
+	# 颈部与头
+	Art.line(canvas, b + Vector2(25, -5) * s, b + Vector2(38, -20) * s, Color("#425a53", 0.96), 7.0 * s)
+	Art.poly(canvas, [b + Vector2(35, -24) * s, b + Vector2(48, -20) * s, b + Vector2(53, -13) * s, b + Vector2(44, -10) * s, b + Vector2(35, -14) * s], Color("#526c63", 0.96))
+	Art.circle(canvas, b + Vector2(43, -18) * s, 1.5 * s, Color(C_GLOW, 0.7 + 0.2 * sin(time * 3.0)))
+	Art.line(canvas, b + Vector2(36, -24) * s, b + Vector2(29, -43) * s, Color("#7e9688", 0.85), 1.8 * s)
+	Art.line(canvas, b + Vector2(34, -32) * s, b + Vector2(41, -49) * s, Color("#8aab98", 0.8), 1.5 * s)
+	Art.line(canvas, b + Vector2(43, -30) * s, b + Vector2(49, -44) * s, Color("#a0b5a5", 0.72), 1.3 * s)
+	Art.arc(canvas, b + Vector2(3, 0) * s, 20.0 * s, -2.4, -0.8, Color(C_MAGIC, 0.2), 1.4 * s)
+	# 尾巴与鞍毯
+	Art.polyline(canvas, [b + Vector2(-30, -2) * s, b + Vector2(-43, -10) * s, b + Vector2(-48, -1) * s], Color("#7fab9b", 0.55), 2.6 * s)
+	Art.polyline(canvas, [b + Vector2(-42, -9) * s, b + Vector2(-50, -14) * s], Color(C_MAGIC, 0.3), 1.2 * s)
+	Art.poly(canvas, [b + Vector2(-17, -9) * s, b + Vector2(14, -10) * s, b + Vector2(10, 8) * s, b + Vector2(-15, 7) * s], Color("#513f54", 0.92))
+	Art.line(canvas, b + Vector2(-10, 3) * s, b + Vector2(10, 2) * s, Color(C_BRASS_HI, 0.45), 1.5 * s)
+	# 骑手
+	var r := o + Vector2(-2, -25) * s
+	Art.line(canvas, r + Vector2(-4, 11) * s, r + Vector2(3, 26) * s, Color("#263632", 0.9), 4.0 * s)
+	Art.line(canvas, r + Vector2(7, 11) * s, r + Vector2(14, 24) * s, Color("#263632", 0.9), 4.0 * s)
+	Art.poly(canvas, [r + Vector2(-10, -4) * s, r + Vector2(10, -4) * s, r + Vector2(13, 17) * s, r + Vector2(-9, 17) * s], Color("#3f5450", 0.96))
+	Art.polyline(canvas, [r + Vector2(-10, -4) * s, r + Vector2(10, -4) * s, r + Vector2(13, 13) * s], Color(C_BRASS, 0.45), 1.3 * s, true)
+	Art.line(canvas, r + Vector2(-8, 2) * s, r + Vector2(-22, -4) * s, Color("#364a45", 0.9), 4.8 * s)
+	Art.line(canvas, r + Vector2(9, 2) * s, r + Vector2(22, 7) * s, Color("#364a45", 0.9), 4.8 * s)
+	_e_face(canvas, r + Vector2(0, -16) * s, s)
+	Art.poly(canvas, [r + Vector2(-7, -22) * s, r + Vector2(0, -33) * s, r + Vector2(8, -22) * s, r + Vector2(5, -18) * s, r + Vector2(-5, -18) * s], Color("#2b3b37", 0.96))
+	Art.circle(canvas, r + Vector2(0, -28) * s, 1.5 * s, Color(C_GLOW, 0.6))
+	# 星界长枪
+	Art.line(canvas, r + Vector2(20, 0) * s, r + Vector2(42, -22) * s, Color("#c0c7ab", 0.8), 2.2 * s)
+	Art.poly(canvas, [r + Vector2(42, -22) * s, r + Vector2(50, -28) * s, r + Vector2(44, -15) * s], Color(C_GLOW, 0.58))
+	for i in 4:
+		var t := fposmod(time * 0.22 + float(i) * 0.25, 1.0)
+		Art.circle(canvas, b + Vector2(-24.0 + float(i) * 16.0, 24.0 - t * 15.0) * s, 1.2 * s, Color("#bcebdc", 0.34 * (1.0 - t)))
+	_unit_rim(canvas, [r + Vector2(-10, -4) * s, r + Vector2(0, -34) * s, r + Vector2(11, -4) * s], Color(0.67, 0.96, 0.87, 0.3), 1.1, s, 2.0)
+
+static func _s_orbital_lab(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	_s_platform(canvas, o, s, 37.0, 13.0)
+	var pulse := 0.5 + 0.5 * sin(time * 2.1)
+	# 主楼：倾斜的轨道通信枢纽
+	var body := [o + Vector2(-31, 14) * s, o + Vector2(-27, -13) * s, o + Vector2(-12, -21) * s, o + Vector2(22, -16) * s, o + Vector2(31, 2) * s, o + Vector2(29, 23) * s, o + Vector2(-27, 24) * s]
+	Art.poly(canvas, body, Color("#3d5451", 0.98))
+	_armor_grad(canvas, body, Color(C_TECH_HI, 0.26), Color(C_TECH_LO, 0.5))
+	Art.polyline(canvas, body, Color(0.025, 0.04, 0.035, 0.95), 1.6 * s, true)
+	Art.poly(canvas, [o + Vector2(-27, -13) * s, o + Vector2(-12, -21) * s, o + Vector2(22, -16) * s, o + Vector2(22, -9) * s, o + Vector2(-29, -5) * s], Color(C_TECH_HI, 0.30))
+	Art.polyline(canvas, [o + Vector2(-27, -13) * s, o + Vector2(-12, -21) * s, o + Vector2(22, -16) * s], Color(1.0, 0.83, 0.53, 0.35), 1.2 * s, true)
+	# 侧翼服务器机柜与散热格栅
+	for i in 3:
+		var bx := -24.0 + float(i) * 9.0
+		Art.rrect(canvas, o + Vector2(bx, 8) * s, 7.0 * s, 17.0 * s, 1.3 * s, Color(C_TECH_LO, 0.94), Color(C_TECH_HI, 0.28), 0.8 * s)
+		Art.circle(canvas, o + Vector2(bx, 2) * s, 0.9 * s, Color(C_AMBER, 0.5 + 0.15 * sin(time * 2.3 + float(i))))
+		Art.line(canvas, o + Vector2(bx - 2.2, 7.0) * s, o + Vector2(bx - 2.2, 13.0) * s, Color(C_GLOW, 0.22), 0.7 * s)
+	for i in 2:
+		Art.rrect(canvas, o + Vector2(22 + float(i) * 0.0, 8 + i * 6.0) * s, 9.0 * s, 4.2 * s, 1.0 * s, Color(C_TECH_LO, 0.85), Color(C_TECH_HI, 0.2), 0.6 * s)
+	# 轨道上行天线与碟形接收器
+	var mast_top := o + Vector2(8, -61) * s
+	Art.line(canvas, o + Vector2(7, -18) * s, mast_top, Color(C_TECH_HI, 0.72), 2.2 * s)
+	Art.line(canvas, o + Vector2(1, -20) * s, o + Vector2(6, -46) * s, Color(C_TECH_LO, 0.9), 1.3 * s)
+	Art.line(canvas, o + Vector2(14, -20) * s, o + Vector2(11, -39) * s, Color(C_TECH_LO, 0.9), 1.3 * s)
+	var dish := o + Vector2(-14, -36) * s
+	Art.ellipse(canvas, dish, 19.0 * s, 8.0 * s, Color("#2d4b4a", 0.97), -0.30)
+	Art.arc(canvas, dish, 21.0 * s, -0.7, 2.4, Color(C_TECH_HI, 0.58), 1.6 * s)
+	Art.ellipse(canvas, dish + Vector2(-2, -2) * s, 12.0 * s, 4.4 * s, Color(0.32, 0.52, 0.5, 0.5), -0.30)
+	Art.line(canvas, dish + Vector2(-8, 9) * s, o + Vector2(-8, -16) * s, Color(C_TECH_LO, 0.94), 2.0 * s)
+	Art.circle(canvas, dish + Vector2(-2, -5) * s, 2.6 * s, Color(C_GLOW, 0.4 + 0.2 * pulse))
+	# 卫星面板与全息轨道环
+	for i in 3:
+		var a := time * 0.55 + float(i) * 2.1
+		Art.ellipse(canvas, o + Vector2(cos(a) * 30.0, -22.0 + sin(a) * 6.0) * s, 8.0 * s, 2.2 * s, Color(C_GLOW, 0.16), -0.2)
+	Art.arc(canvas, o + Vector2(0, -32) * s, 25.0 * s + pulse * 1.0, -2.8, -0.4, Color(C_GLOW, 0.28), 1.3 * s)
+	Art.circle(canvas, mast_top, 2.0 * s + pulse * 0.8, Color(C_AMBER, 0.68))
+	Art.circle(canvas, mast_top, 5.0 * s + pulse * 1.2, Color(C_GLOW, 0.12))
+	for i in 2:
+		Art.rrect(canvas, o + Vector2(-31 + i * 0.0, 17 + i * 5.0) * s, 16.0 * s, 3.0 * s, 0.8 * s, Color(C_AMBER, 0.34), Color(0.05, 0.055, 0.05, 0.5), 0.6 * s)
+	_unit_rim(canvas, [o + Vector2(-27, -14) * s, o + Vector2(-11, -23) * s, o + Vector2(22, -17) * s], Color(1.0, 0.82, 0.52, 0.30), 1.2, s, 2.2)
+
+static func _s_sanctum_e(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 2.0)
+	# 阶梯式星穹基座
+	for i in 3:
+		var w := 37.0 - float(i) * 6.5
+		Art.ellipse(canvas, o + Vector2(0, 27 - i * 6.0) * s, w * s, (11.0 - i * 2.0) * s, Color("#3b4743", 0.98 - float(i) * 0.05))
+		Art.polyline(canvas, Art.ellipse_poly(o + Vector2(0, 27 - i * 6.0) * s, w * s, (11.0 - i * 2.0) * s), Color("#a7b5a8", 0.28 + float(i) * 0.03), 1.1 * s, true)
+	Art.ellipse(canvas, o + Vector2(0, 21) * s, 24.0 * s, 7.0 * s, Color("#1b3237", 0.94))
+	Art.ellipse(canvas, o + Vector2(0, 19) * s, 19.0 * s, 4.8 * s, Color(C_MAGIC2, 0.18))
+	# 后方月牙拱环
+	Art.arc(canvas, o + Vector2(0, -20) * s, 45.0 * s, -2.65, -0.45, Color("#a9b6ac", 0.85), 3.6 * s)
+	Art.arc(canvas, o + Vector2(0, -20) * s, 45.0 * s, -2.45, -0.65, Color(C_MAGIC2, 0.30), 1.3 * s)
+	Art.arc(canvas, o + Vector2(0, -20) * s, 39.0 * s, -2.4, -0.7, Color("#c8cfb9", 0.22), 1.2 * s)
+	# 左右晶石塔
+	for sx in [-1.0, 1.0]:
+		var tower := [o + Vector2(sx * 18, 22) * s, o + Vector2(sx * 14, -21) * s, o + Vector2(sx * 7, -37) * s, o + Vector2(sx * 2, -26) * s, o + Vector2(sx * 4, 15) * s]
+		Art.poly(canvas, tower, Color("#4a5a54", 0.97))
+		Art.polyline(canvas, tower, Color("#b4c3b2", 0.36), 1.2 * s, true)
+		Art.line(canvas, o + Vector2(sx * 14, -21) * s, o + Vector2(sx * 7, -37) * s, Color(C_MAGIC2, 0.35), 1.3 * s)
+		Art.circle(canvas, o + Vector2(sx * 8.5, -36.0) * s, 3.0 * s, Color(C_MAGIC2, 0.55))
+		Art.circle(canvas, o + Vector2(sx * 8.5, -36.0) * s, 1.3 * s, Color("#f0e5ff", 0.84))
+		Art.line(canvas, o + Vector2(sx * 14, -15) * s, o + Vector2(sx * 18, 11) * s, Color(C_GLOW, 0.22), 1.0 * s)
+		for i in 2:
+			Art.rrect(canvas, o + Vector2(sx * 17, -4 + i * 8.0) * s, 4.0 * s, 5.0 * s, 1.0 * s, Color(C_MAGIC2, 0.2), Color("#c7b688", 0.28), 0.6 * s)
+	# 中央浮空圣所与水晶
+	Art.poly(canvas, [o + Vector2(-13, 18) * s, o + Vector2(-10, -13) * s, o + Vector2(-5, -27) * s, o + Vector2(5, -27) * s, o + Vector2(10, -13) * s, o + Vector2(13, 18) * s], Color("#4d6059", 0.98))
+	Art.polyline(canvas, [o + Vector2(-13, 18) * s, o + Vector2(-10, -13) * s, o + Vector2(-5, -27) * s, o + Vector2(5, -27) * s, o + Vector2(10, -13) * s, o + Vector2(13, 18) * s], Color("#c0c9b7", 0.4), 1.4 * s, true)
+	Art.poly(canvas, [o + Vector2(-7, -26) * s, o + Vector2(0, -40) * s, o + Vector2(7, -26) * s], Color("#7d9291", 0.82))
+	Art.poly(canvas, [o + Vector2(0, -58) * s, o + Vector2(8, -40) * s, o + Vector2(4, -23) * s, o + Vector2(-4, -23) * s, o + Vector2(-8, -40) * s], Color(C_MAGIC2, 0.75))
+	Art.poly(canvas, [o + Vector2(0, -58) * s, o + Vector2(8, -40) * s, o + Vector2(1, -34) * s, o + Vector2(-3, -41) * s], Color("#eedfff", 0.7))
+	Art.circle(canvas, o + Vector2(0, -38) * s, 13.0 * s + sin(time * 2.4) * 0.7, Color(C_MAGIC2, 0.16 + pulse * 0.06))
+	Art.ring(canvas, o + Vector2(0, -38) * s, 19.0 * s, Color(C_MAGIC2, 0.22), 1.2 * s)
+	for i in 3:
+		var t := fposmod(time * 0.2 + float(i) * 0.31, 1.0)
+		Art.circle(canvas, o + Vector2(sin(t * 5.0 + i) * 27.0, -38.0 - t * 20.0 + 10.0) * s, 1.4 * s, Color("#e2d6ff", 0.32 * (1.0 - t)))
+	# 星纹门与藤蔓
+	Art.arc(canvas, o + Vector2(0, 7) * s, 8.0 * s, PI, TAU, Color(C_MAGIC2, 0.52), 1.4 * s)
+	Art.circle(canvas, o + Vector2(0, 7) * s, 3.0 * s, Color("#b9925a", 0.55))
+	Art.line(canvas, o + Vector2(0, 7) * s, o + Vector2(0, -2) * s, Color(C_GLOW, 0.4), 1.1 * s)
+	for i in 4:
+		Art.line(canvas, o + Vector2(-27 + i * 17.0, 26) * s, o + Vector2(-23 + i * 16.0, 11) * s, Color(C_MOSS, 0.55), 1.4 * s)
+		Art.circle(canvas, o + Vector2(-22 + i * 15.0, 10.0) * s, 1.2 * s, Color(C_MAGIC, 0.36))
+	_unit_rim(canvas, [o + Vector2(-18, 12) * s, o + Vector2(-10, -29) * s, o + Vector2(0, -57) * s], Color(0.86, 0.74, 0.95, 0.32), 1.2, s, 2.0)
+
+static func _draw_float_bridge(canvas: CanvasItem, center: Vector2, p: Dictionary, rng: RandomNumberGenerator) -> void:
+	# 水面波纹与浮桥桥面
+	var water := (p.water_hi as Color).lightened(0.06)
+	for i in 4:
+		var wp := center + Vector2(rng.randf_range(-34, 34), rng.randf_range(-20, 30))
+		Art.line(canvas, wp, wp + Vector2(rng.randf_range(10, 24), rng.randf_range(-2, 3)), Color(0.64, 0.84, 0.82, 0.24), 1.1)
+	var deck := [center + Vector2(-52, -14), center + Vector2(-38, -22), center + Vector2(48, -16), center + Vector2(53, 2), center + Vector2(38, 16), center + Vector2(-42, 12)]
+	Art.poly(canvas, deck, Color("#6f5d43", 0.98))
+	Art.polyline(canvas, deck, Color("#c9b487", 0.7), 1.8, true)
+	# 木板横梁与金属铆钉
+	for i in 7:
+		var t := float(i) / 6.0
+		var x := -43.0 + t * 84.0
+		Art.line(canvas, center + Vector2(x, -17 - t * 3.0), center + Vector2(x + 1.0, 10 + t * 1.5), Color("#3b2d21", 0.55), 1.5)
+		Art.circle(canvas, center + Vector2(x, -15 - t * 2.0), 1.0, Color(C_BRASS_HI, 0.55))
+	for i in 3:
+		Art.line(canvas, center + Vector2(-37.0 + float(i) * 30.0, -17) + Vector2(0, 0), center + Vector2(-37.0 + float(i) * 30.0, 13), Color("#4e3d2c", 0.6), 2.2)
+	# 两侧浮筒、绳索与护栏
+	for sx in [-1.0, 1.0]:
+		for i in 3:
+			var fpos := center + Vector2(-30.0 + float(i) * 30.0, 19.0 + sx * 3.0)
+			Art.ellipse(canvas, fpos, 12.0, 6.2, Color("#4c5048", 0.96), sx * 0.16)
+			Art.ellipse(canvas, fpos + Vector2(-2, -1.2), 7.0, 2.8, Color("#a19a7d", 0.35), sx * 0.16)
+			Art.line(canvas, fpos + Vector2(-7, 0), fpos + Vector2(7, 0), Color("#c2ae82", 0.35), 1.0)
+		Art.polyline(canvas, [center + Vector2(-44, -17) * 1.0, center + Vector2(0, -23), center + Vector2(46, -17)], Color("#b9a67d", 0.5), 1.4)
+		Art.polyline(canvas, [center + Vector2(-44, -17), center + Vector2(-40, -29), center + Vector2(-30, -18)], Color(C_BRASS, 0.5), 1.2)
+		Art.polyline(canvas, [center + Vector2(46, -17), center + Vector2(42, -29), center + Vector2(32, -18)], Color(C_BRASS, 0.5), 1.2)
+	Art.polyline(canvas, [center + Vector2(-38, -22), center + Vector2(-20, -18), center + Vector2(0, -19), center + Vector2(22, -17), center + Vector2(48, -16)], Color("#c5b48a", 0.42), 2.0)
+	Art.line(canvas, center + Vector2(-15, -8), center + Vector2(18, -8), Color("#e3d29e", 0.35), 1.2)
+	Art.circle(canvas, center + Vector2(49, -10), 2.2, Color(C_GLOW, 0.42 + 0.18 * sin(center.x * 0.02)))
+	# 桥头旗
+	Art.line(canvas, center + Vector2(-45, -16), center + Vector2(-45, -38), Color("#3a3027", 0.95), 1.5)
+	Art.poly(canvas, [center + Vector2(-45, -37), center + Vector2(-28, -32), center + Vector2(-45, -27)], Color("#7a9b8e", 0.85))
+
+static func _e_astral_colossus(canvas: CanvasItem, o: Vector2, s: float, time: float) -> void:
+	# 星穹巨像：月辉与星界晶石驱动的战争构装体
+	for sx in [-1.0, 1.0]:
+		var hip := o + Vector2(sx * 12.0, -1.0) * s
+		var knee := o + Vector2(sx * 17.0, 13.0) * s
+		var foot := o + Vector2(sx * 21.0, 30.0) * s
+		Art.line(canvas, hip, knee, Color("#2e3e3c", 0.98), 11.0 * s)
+		Art.line(canvas, hip, knee, Color("#71877e", 0.95), 7.4 * s)
+		Art.line(canvas, knee, foot, Color("#293a37", 0.98), 9.0 * s)
+		Art.line(canvas, knee, foot, Color("#647a72", 0.95), 5.8 * s)
+		Art.circle(canvas, knee, 6.6 * s, Color("#3b514c", 0.98))
+		Art.circle(canvas, knee, 2.8 * s, Color(C_MAGIC2, 0.55))
+		Art.rrect(canvas, foot + Vector2(sx * 3.5, 2.0) * s, 23.0 * s, 8.0 * s, 2.0 * s, Color("#2c3e3a", 0.98), Color("#a1b7a8", 0.35), 1.0 * s)
+	# 背后月轮
+	var halo_c := o + Vector2(0, -18) * s
+	Art.arc(canvas, halo_c, 39.0 * s, -2.55, -0.59, Color(C_SILVER, 0.35), 2.6 * s)
+	Art.arc(canvas, halo_c, 44.0 * s, -2.35, -0.8, Color(C_MAGIC2, 0.22), 1.4 * s)
+	# 躯干与星界核心
+	var torso := [o + Vector2(-22, -24) * s, o + Vector2(-12, -35) * s, o + Vector2(12, -35) * s, o + Vector2(23, -24) * s, o + Vector2(18, -3) * s, o + Vector2(7, 5) * s, o + Vector2(-8, 5) * s, o + Vector2(-20, -3) * s]
+	Art.poly(canvas, torso, Color("#41534f", 0.99))
+	_armor_grad(canvas, torso, Color(0.75, 0.84, 0.83, 0.25), Color(0.02, 0.04, 0.045, 0.45))
+	Art.polyline(canvas, torso, Color(0.025, 0.04, 0.04, 0.95), 1.6 * s, true)
+	Art.poly(canvas, [o + Vector2(-18, -26) * s, o + Vector2(-6, -33) * s, o + Vector2(-2, -6) * s, o + Vector2(-16, -5) * s], Color(C_SILVER_HI, 0.18))
+	# 胸口的星界晶核
+	Art.poly(canvas, [o + Vector2(0, -29) * s, o + Vector2(9, -19) * s, o + Vector2(4, -7) * s, o + Vector2(-4, -7) * s, o + Vector2(-9, -19) * s], Color("#b78fd9", 0.88))
+	Art.poly(canvas, [o + Vector2(0, -29) * s, o + Vector2(9, -19) * s, o + Vector2(2, -15) * s, o + Vector2(-3, -19) * s], Color("#e5cdf7", 0.75))
+	Art.circle(canvas, o + Vector2(0, -18) * s, 6.0 * s + sin(time * 2.2) * 0.6, Color(C_MAGIC2, 0.28))
+	Art.line(canvas, o + Vector2(-14, -4) * s, o + Vector2(14, -4) * s, Color("#b8a88d", 0.45), 1.5 * s)
+	Art.circle(canvas, o + Vector2(0, -3) * s, 2.1 * s, Color("#dcc184", 0.65))
+	# 肩部星晶与双炮臂
+	for sx in [-1.0, 1.0]:
+		Art.poly(canvas, [o + Vector2(sx * 15, -34) * s, o + Vector2(sx * 31, -33) * s, o + Vector2(sx * 36, -19) * s, o + Vector2(sx * 25, -10) * s, o + Vector2(sx * 13, -16) * s], Color("#4d6460", 0.98))
+		Art.polyline(canvas, [o + Vector2(sx * 15, -34) * s, o + Vector2(sx * 31, -33) * s, o + Vector2(sx * 36, -19) * s], Color(C_SILVER_HI, 0.35), 1.2 * s, true)
+		Art.poly(canvas, [o + Vector2(sx * 27, -25) * s, o + Vector2(sx * 36, -37) * s, o + Vector2(sx * 41, -21) * s, o + Vector2(sx * 32, -13) * s], Color(C_MAGIC2, 0.40))
+		Art.line(canvas, o + Vector2(sx * 30, -32) * s, o + Vector2(sx * 38, -43) * s, Color("#d8c2a1", 0.48), 1.2 * s)
+		Art.line(canvas, o + Vector2(sx * 33, -23) * s, o + Vector2(sx * 48, -8) * s, Color("#263635", 0.98), 7.6 * s)
+		Art.line(canvas, o + Vector2(sx * 33, -23) * s, o + Vector2(sx * 48, -8) * s, Color("#6f8c83", 0.95), 4.8 * s)
+		Art.circle(canvas, o + Vector2(sx * 49, -7) * s, 3.6 * s, Color(C_MAGIC2, 0.42 + 0.12 * sin(time * 2.0 + sx)))
+		Art.circle(canvas, o + Vector2(sx * 49, -7) * s, 1.4 * s, Color("#e8e1ff", 0.82))
+	# 头部：月牙冠与星界面甲
+	Art.rrect(canvas, o + Vector2(0, -46) * s, 14.0 * s, 11.0 * s, 2.5 * s, Color("#506660", 0.98), Color(0.025, 0.04, 0.04, 0.95), 1.1 * s)
+	Art.rrect(canvas, o + Vector2(0, -46) * s, 9.0 * s, 2.6 * s, 1.0 * s, Color(C_MAGIC2, 0.7 + 0.15 * sin(time * 3.0)))
+	Art.arc(canvas, o + Vector2(0, -49) * s, 9.0 * s, PI + 0.2, TAU - 0.2, Color(C_SILVER_HI, 0.72), 1.8 * s)
+	Art.poly(canvas, [o + Vector2(0, -58) * s, o + Vector2(4, -51) * s, o + Vector2(0, -44) * s, o + Vector2(-4, -51) * s], Color(C_MAGIC2, 0.56))
+	for i in 4:
+		var a := time * 0.25 + float(i) * 1.57
+		var fp := o + Vector2(cos(a) * 33.0, -26.0 + sin(a) * 12.0) * s
+		Art.poly(canvas, Art.diamond(fp, 2.4 * s, 5.0 * s), Color(C_MAGIC2, 0.5))
+	_unit_rim(canvas, [o + Vector2(-22, -24) * s, o + Vector2(-11, -37) * s, o + Vector2(13, -37) * s], Color(0.8, 0.77, 1.0, 0.34), 1.3, s, 2.2)
+	_unit_rim(canvas, [o + Vector2(-38, 4) * s, o + Vector2(-28, 23) * s], Color(1.0, 0.82, 0.55, 0.22), 1.0, s, 2.0)

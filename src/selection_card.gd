@@ -124,7 +124,12 @@ func _draw() -> void:
 		# 附加信息：人口、击毁数与晋升进度
 		var extra := "人口 %d" % int(ent.pop)
 		if str(ent.role) == "boss":
-			extra = "敌方统帅 · 高威胁目标"
+			if int(ent.id) == int(state.boss_id):
+				extra = "敌方统帅 · 高威胁目标"
+			elif int(ent.faction) == int(state.player_faction):
+				extra = "终极单位 · 高威胁目标"
+			else:
+				extra = "Boss 单位 · 高威胁目标"
 		elif state.unit_rank(ent) >= 2:
 			extra += " · 王牌技能已解锁"
 		else:
@@ -136,7 +141,10 @@ func _draw() -> void:
 		var sdef := state.get_structure_def(ent)
 		var status := "已就绪"
 		var status_col := Ui.C_GREEN
-		if bool(ent.under_construction):
+		if int(ent.get("disabled_turns", 0)) > 0:
+			status = "磁暴瘫痪 · %d 回合" % int(ent.disabled_turns)
+			status_col = Ui.C_GOLD_BRIGHT
+		elif bool(ent.under_construction):
 			status = "建造中 · 还需 %d 回合" % int(ent.build_left)
 			status_col = Ui.C_GOLD_BRIGHT
 		elif not ent.queue.is_empty():
@@ -149,6 +157,10 @@ func _draw() -> void:
 			tags.append("核心")
 		if not sdef.produces.is_empty():
 			tags.append("生产")
+		if not sdef.get("researches", []).is_empty():
+			tags.append("科技研究")
+		if bool(sdef.get("is_boss_center", false)):
+			tags.append("BOSS 建造")
 		if sdef.is_core:
 			tags.append("基地建设")
 		if bool(sdef.get("is_turret", false)):
